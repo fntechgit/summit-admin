@@ -118,9 +118,9 @@ describe("insertMenuFolders", () => {
   };
 
   const menuMap = new Map([
-    [`${SUMMIT}/events`, ["program_management", "events"]],
-    [`${SUMMIT}/events/schedule`, ["program_management"]],
-    ["/app/inventory", ["sponsors_services"]]
+    [`${SUMMIT}/events`, [{ name: "program_management" }, { name: "events" }]],
+    [`${SUMMIT}/events/schedule`, [{ name: "program_management" }]],
+    ["/app/inventory", [{ name: "sponsors_services" }]]
   ]);
   const setCrumbs = insertMenuFolders(menuMap, 1);
 
@@ -177,7 +177,7 @@ describe("insertMenuFolders", () => {
       pathname: `${SUMMIT}/sponsors/forms`
     };
     const setSponsorCrumbs = insertMenuFolders(
-      new Map([[forms.pathname, ["sponsors"]]]),
+      new Map([[forms.pathname, [{ name: "sponsors" }]]]),
       1
     );
     expect(
@@ -215,6 +215,7 @@ describe("addMenuLinks", () => {
       subItems: [
         {
           name: "events",
+          crumbUrl: "summits/1/events",
           subItems: [{ name: "event_list", linkUrl: "summits/1/events" }]
         },
         { name: "schedule", linkUrl: "summits/1/events/schedule" }
@@ -226,14 +227,14 @@ describe("addMenuLinks", () => {
 
   test("keys each link by its crumb pathname with its folders", () => {
     expect(map.get("/app/summits/1/events")).toEqual([
-      "program_management",
-      "events"
+      { name: "program_management" },
+      { name: "events", crumbUrl: "/app/summits/1/events" }
     ]);
   });
 
   test("a link's folders do not include sibling folders visited before it", () => {
     expect(map.get("/app/summits/1/events/schedule")).toEqual([
-      "program_management"
+      { name: "program_management" }
     ]);
   });
 
