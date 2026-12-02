@@ -110,6 +110,7 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "events",
+        crumbUrl: `summits/${summitId}/events`,
         subItems: [
           {
             name: "new_event",
@@ -141,6 +142,7 @@ export const getSummitItems = (summitId) => [
       {
         name: "track_chairs",
         accessRoute: "track-chairs",
+        crumbUrl: `summits/${summitId}/track-chairs`,
         subItems: [
           {
             name: "track_chair_list",
@@ -166,6 +168,7 @@ export const getSummitItems = (summitId) => [
       },
       {
         name: "summit_speakers",
+        crumbUrl: `summits/${summitId}/speakers`,
         subItems: [
           {
             name: "summit_speaker_list",
@@ -216,6 +219,7 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "attendees",
+        crumbUrl: `summits/${summitId}/attendees`,
         subItems: [
           {
             name: "attendee-list",
@@ -266,6 +270,7 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "purchase_orders",
+        crumbUrl: `summits/${summitId}/purchase-orders`,
         subItems: [
           {
             name: "purchase_order_list",
@@ -334,6 +339,7 @@ export const getSummitItems = (summitId) => [
   {
     name: "sponsors",
     accessRoute: "sponsors",
+    crumbUrl: `summits/${summitId}/sponsors`,
     subItems: [
       {
         name: "sponsor_list",
