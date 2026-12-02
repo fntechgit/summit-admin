@@ -80,12 +80,14 @@ export const insertMenuFolders = (menuMap, summitId) => (crumbs) => {
           (crumb) => crumb.title === T.translate(`menu.${name}`)
         )
     )
-    .map(({ name }) => ({
+    .map(({ name, crumbUrl }) => ({
       id: `menu-folder-${name}`,
-      title: (
+      title: crumbUrl ? (
+        T.translate(`menu.${name}`)
+      ) : (
         <span className="crumb-folder">{T.translate(`menu.${name}`)}</span>
       ),
-      pathname: anchor
+      pathname: crumbUrl || anchor
     }));
 
   return [...crumbs.slice(0, anchorIndex + 1), ...folderCrumbs, ...routeCrumbs];
@@ -220,7 +222,7 @@ const TopNav = ({ isLoggedUser, currentSummit, member }) => {
             borderBottom: 1,
             borderColor: "divider",
             overflowX: "auto",
-            // menu folder crumbs are labels, not links
+            // menu folder crumbs without a crumbUrl are labels, not links
             "& .breadcrumbs__crumb:has(.crumb-folder)": {
               pointerEvents: "none",
               color: "inherit"
