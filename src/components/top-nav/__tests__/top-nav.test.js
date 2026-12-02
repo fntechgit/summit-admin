@@ -198,6 +198,31 @@ describe("insertMenuFolders", () => {
     expect(crumbs[2].pathname).toBe(SUMMIT);
   });
 
+  test("a folder with a crumbUrl links to it instead of being a label", () => {
+    const categories = {
+      id: "categories",
+      title: "Activity Categories",
+      pathname: `${SUMMIT}/event-categories`
+    };
+    const setLinkedCrumbs = insertMenuFolders(
+      new Map([
+        [
+          categories.pathname,
+          [
+            { name: "program_management" },
+            { name: "events", crumbUrl: `${SUMMIT}/events` }
+          ]
+        ]
+      ]),
+      1
+    );
+    const crumbs = setLinkedCrumbs([HOME, SUMMIT_CRUMB, categories]);
+    expect(crumbs[3]).toMatchObject({
+      title: "menu.events",
+      pathname: `${SUMMIT}/events`
+    });
+  });
+
   test("unchanged when the page is not in the menu", () => {
     const notInMenu = [
       HOME,
