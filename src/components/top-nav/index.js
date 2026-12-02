@@ -80,15 +80,14 @@ export const insertMenuFolders = (menuMap, summitId) => (crumbs) => {
           (crumb) => crumb.title === T.translate(`menu.${name}`)
         )
     )
-    .map(({ name, crumbUrl }) => ({
-      id: `menu-folder-${name}`,
-      title: crumbUrl ? (
-        T.translate(`menu.${name}`)
-      ) : (
-        <span className="crumb-folder">{T.translate(`menu.${name}`)}</span>
-      ),
-      pathname: crumbUrl || anchor
-    }));
+    .map(({ name, crumbUrl }) => {
+      const label = T.translate(`menu.${name}`);
+      return {
+        id: `menu-folder-${name}`,
+        title: crumbUrl ? label : <span className="crumb-folder">{label}</span>,
+        pathname: crumbUrl || anchor
+      };
+    });
 
   return [...crumbs.slice(0, anchorIndex + 1), ...folderCrumbs, ...routeCrumbs];
 };

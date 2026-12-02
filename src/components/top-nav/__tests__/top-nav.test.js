@@ -116,11 +116,23 @@ describe("insertMenuFolders", () => {
     title: "Inventory",
     pathname: "/app/inventory"
   };
+  const CATEGORIES = {
+    id: "categories",
+    title: "Activity Categories",
+    pathname: `${SUMMIT}/event-categories`
+  };
 
   const menuMap = new Map([
     [`${SUMMIT}/events`, [{ name: "program_management" }, { name: "events" }]],
     [`${SUMMIT}/events/schedule`, [{ name: "program_management" }]],
-    ["/app/inventory", [{ name: "sponsors_services" }]]
+    ["/app/inventory", [{ name: "sponsors_services" }]],
+    [
+      CATEGORIES.pathname,
+      [
+        { name: "program_management" },
+        { name: "events", crumbUrl: `${SUMMIT}/events` }
+      ]
+    ]
   ]);
   const setCrumbs = insertMenuFolders(menuMap, 1);
 
@@ -199,24 +211,7 @@ describe("insertMenuFolders", () => {
   });
 
   test("a folder with a crumbUrl links to it instead of being a label", () => {
-    const categories = {
-      id: "categories",
-      title: "Activity Categories",
-      pathname: `${SUMMIT}/event-categories`
-    };
-    const setLinkedCrumbs = insertMenuFolders(
-      new Map([
-        [
-          categories.pathname,
-          [
-            { name: "program_management" },
-            { name: "events", crumbUrl: `${SUMMIT}/events` }
-          ]
-        ]
-      ]),
-      1
-    );
-    const crumbs = setLinkedCrumbs([HOME, SUMMIT_CRUMB, categories]);
+    const crumbs = setCrumbs([HOME, SUMMIT_CRUMB, CATEGORIES]);
     expect(crumbs[3]).toMatchObject({
       title: "menu.events",
       pathname: `${SUMMIT}/events`
