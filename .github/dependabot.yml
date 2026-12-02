@@ -1,0 +1,146 @@
+# Dependabot version updates.
+#
+# Update pull requests are opened on the first day of each month, so they are ready
+# for the monthly patch cycle. Families of packages that are released together have a
+# group of their own (see groups below). The other minor and patch updates are grouped
+# into one pull request; any other update gets its own pull request.
+#
+# The npm ecosystem covers package.json and yarn.lock (Yarn 1).
+#
+# Commit messages and pull request titles start with "chore(deps)" or
+# "chore(deps-dev)", the form commitlint.config.js accepts.
+#
+# Security alerts and security updates are repository settings. This file only
+# decides how the security update pull requests are grouped (the security group).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    # Room for the family groups, the minor-and-patch group and the majors that
+    # get a pull request of their own.
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      # Pinned by hand: a new version, often a beta, ships together with the
+      # summit-admin change that needs it.
+      - dependency-name: "openstack-uicore-foundation"
+      # The app runs on React 16 and React Router 4. A new major of either, or of a
+      # package whose next major needs a newer React or Router, is a planned
+      # migration, not a monthly patch.
+      - dependency-name: "react"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "react-dom"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@types/react"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@types/react-dom"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "react-redux"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@testing-library/react"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "react-router"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "react-router-dom"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "history"
+        update-types:
+          - "version-update:semver-major"
+      # eslint-config-airbnb supports ESLint 7 and 8 only.
+      - dependency-name: "eslint"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      # Families of packages that are released together. A package goes to the first
+      # group it matches, so the families come before npm-minor-and-patch.
+      babel:
+        patterns:
+          - "@babel/*"
+          - "babel-loader"
+      jest:
+        patterns:
+          - "jest"
+          - "jest-environment-*"
+          - "babel-jest"
+      testing-library:
+        patterns:
+          - "@testing-library/*"
+      eslint:
+        patterns:
+          - "eslint"
+          - "eslint-*"
+      mui:
+        patterns:
+          - "@mui/*"
+          - "@emotion/*"
+      uppy:
+        patterns:
+          - "@uppy/*"
+      sentry:
+        patterns:
+          - "@sentry/*"
+      stripe:
+        patterns:
+          - "@stripe/*"
+      codemirror:
+        patterns:
+          - "@codemirror/*"
+          - "@uiw/codemirror-*"
+          - "@uiw/react-codemirror"
+      react-dnd:
+        patterns:
+          - "react-dnd"
+          - "react-dnd-*"
+      webpack:
+        patterns:
+          - "webpack"
+          - "webpack-*"
+          - "*-webpack-plugin"
+          - "*-loader"
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Security updates of the packages outside the families, in one pull request.
+      # A family member still gets its own security pull request.
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "@babel/*"
+          - "babel-loader"
+          - "jest"
+          - "jest-environment-*"
+          - "babel-jest"
+          - "@testing-library/*"
+          - "eslint"
+          - "eslint-*"
+          - "@mui/*"
+          - "@emotion/*"
+          - "@uppy/*"
+          - "@sentry/*"
+          - "@stripe/*"
+          - "@codemirror/*"
+          - "@uiw/codemirror-*"
+          - "@uiw/react-codemirror"
+          - "react-dnd"
+          - "react-dnd-*"
+          - "webpack"
+          - "webpack-*"
+          - "*-webpack-plugin"
+          - "*-loader"

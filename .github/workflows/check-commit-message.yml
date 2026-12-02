@@ -4,6 +4,9 @@ on: [pull_request]
 
 jobs:
   lint-commits:
+    # Dependabot writes its own commit bodies, with lines longer than commitlint allows.
+    # Its headers follow the convention through commit-message in dependabot.yml.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
