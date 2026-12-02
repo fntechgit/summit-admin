@@ -210,8 +210,9 @@ describe("insertMenuFolders", () => {
     expect(crumbs[2].pathname).toBe(SUMMIT);
   });
 
-  test("a folder with a crumbUrl links to it instead of being a label", () => {
+  test("only a folder with a crumbUrl is a link; the others stay labels", () => {
     const crumbs = setCrumbs([HOME, SUMMIT_CRUMB, CATEGORIES]);
+    expect(crumbs[2].title.props.className).toBe("crumb-folder");
     expect(crumbs[3]).toMatchObject({
       title: "menu.events",
       pathname: `${SUMMIT}/events`
