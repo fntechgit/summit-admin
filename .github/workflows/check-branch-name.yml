@@ -6,6 +6,8 @@ on:
 
 jobs:
   check-branch-name:
+    # Dependabot names its own branches (dependabot/npm_and_yarn/...).
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Check branch name format

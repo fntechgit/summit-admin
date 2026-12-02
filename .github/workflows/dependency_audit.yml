@@ -1,0 +1,50 @@
+name: Dependency Audit
+
+on:
+  pull_request:
+    branches: ["master"]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Audits the dependencies in yarn.lock, direct and transitive. yarn audit reads
+  # package.json and yarn.lock, so nothing is installed.
+  #
+  # The step fails on a high or critical advisory. It only reports for now: master
+  # still has advisories that predate this workflow, so a blocking audit would fail
+  # every pull request. Remove the "continue-on-error" line once those advisories
+  # are patched or accepted.
+  #
+  # yarn audit's exit code is a bit mask of every severity it found, and --level
+  # only filters its table, so the verdict comes from the summary of the JSON
+  # output. A run with no summary, because the registry did not answer, fails too.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+      - name: yarn audit
+        continue-on-error: true
+        run: |
+          yarn audit --json > "$RUNNER_TEMP/audit.jsonl" || true
+          summary=$(jq -c 'select(.type == "auditSummary") | .data.vulnerabilities' "$RUNNER_TEMP/audit.jsonl" | tail -1)
+          if [ -z "$summary" ]; then
+            echo "::error::yarn audit returned no summary"
+            exit 1
+          fi
+          echo "Advisories by severity: $summary"
+          jq -r 'select(.type == "auditAdvisory") | .data.advisory
+            | select(.severity == "high" or .severity == "critical")
+            | "\(.severity)\t\(.module_name)\t\(.title)\t\(.url)"' "$RUNNER_TEMP/audit.jsonl" | sort -u
+          if [ "$(echo "$summary" | jq '.high + .critical')" -gt 0 ]; then
+            echo "::error::yarn audit found high or critical advisories"
+            exit 1
+          fi
