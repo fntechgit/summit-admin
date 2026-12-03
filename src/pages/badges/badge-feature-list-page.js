@@ -19,6 +19,7 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import {
   getBadgeFeatures,
@@ -39,8 +40,11 @@ const BadgeFeatureListPage = ({
     getBadgeFeatures();
   }, []);
 
+  const getEditUrl = (badgeFeatureId) =>
+    `/app/summits/${currentSummit.id}/badge-features/${badgeFeatureId}`;
+
   const handleEdit = (row) => {
-    history.push(`/app/summits/${currentSummit.id}/badge-features/${row.id}`);
+    history.push(getEditUrl(row.id));
   };
 
   const handleSort = (key, dir) => {
@@ -55,7 +59,12 @@ const BadgeFeatureListPage = ({
     {
       columnKey: "name",
       header: T.translate("badge_feature_list.name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.name}
+        </TextLink>
+      )
     },
     {
       columnKey: "description",

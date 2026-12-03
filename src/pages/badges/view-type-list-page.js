@@ -18,6 +18,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import { getSummitById } from "../../actions/summit-actions";
 import { getViewTypes, deleteViewType } from "../../actions/badge-actions";
@@ -42,8 +43,10 @@ const ViewTypeListPage = ({
     }
   }, [currentSummit?.id]);
 
-  const handleEdit = (viewType) =>
-    history.push(`/app/summits/${currentSummit.id}/view-types/${viewType.id}`);
+  const getEditUrl = (viewTypeId) =>
+    `/app/summits/${currentSummit.id}/view-types/${viewTypeId}`;
+
+  const handleEdit = (viewType) => history.push(getEditUrl(viewType.id));
 
   const handleDelete = (viewTypeId) =>
     deleteViewType(viewTypeId)
@@ -71,7 +74,12 @@ const ViewTypeListPage = ({
     {
       columnKey: "name",
       header: T.translate("view_type_list.name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.name}
+        </TextLink>
+      )
     },
     {
       columnKey: "is_default",
