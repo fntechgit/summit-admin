@@ -25,6 +25,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import MuiDropdown from "openstack-uicore-foundation/lib/components/mui/dropdown";
 import {
   GridFilter,
@@ -104,10 +105,11 @@ const TicketTypeListPage = function ({
     );
   };
 
+  const getEditUrl = (ticketTypeId) =>
+    `/app/summits/${currentSummit.id}/ticket-types/${ticketTypeId}`;
+
   const handleEdit = (ticket_type) => {
-    props.history.push(
-      `/app/summits/${currentSummit.id}/ticket-types/${ticket_type.id}`
-    );
+    props.history.push(getEditUrl(ticket_type.id));
   };
 
   const handleSeedTickets = () => {
@@ -189,7 +191,12 @@ const TicketTypeListPage = function ({
     {
       columnKey: "name",
       header: T.translate("ticket_type_list.name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={props.history.push}>
+          {row.name}
+        </TextLink>
+      )
     },
     {
       columnKey: "description",

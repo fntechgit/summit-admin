@@ -19,6 +19,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import RawHTML from "openstack-uicore-foundation/lib/components/raw-html";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import SummitDropdown from "../../components/summit-dropdown";
@@ -47,8 +48,11 @@ const MediaUploadListPage = ({
     getMediaUploads();
   }, []);
 
+  const getEditUrl = (mediaUploadId) =>
+    `/app/summits/${currentSummit.id}/media-uploads/${mediaUploadId}`;
+
   const handleEdit = (row) => {
-    history.push(`/app/summits/${currentSummit.id}/media-uploads/${row.id}`);
+    history.push(getEditUrl(row.id));
   };
 
   const handleNew = () => {
@@ -88,7 +92,12 @@ const MediaUploadListPage = ({
     {
       columnKey: "name",
       header: T.translate("media_upload.name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.name}
+        </TextLink>
+      )
     },
     {
       columnKey: "description",

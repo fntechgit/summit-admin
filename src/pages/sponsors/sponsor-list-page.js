@@ -18,6 +18,7 @@ import { Badge, Button, Tooltip, Typography } from "@mui/material";
 import Box from "@mui/material/Box";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import {
   getLeadReportSettingsMeta,
@@ -61,8 +62,11 @@ const SponsorListPage = ({
     getSponsors(searchTerm, DEFAULT_CURRENT_PAGE, perPage, order, orderDir);
   };
 
+  const getEditUrl = (sponsorId) =>
+    `/app/summits/${currentSummit.id}/sponsors/${sponsorId}`;
+
   const handleEdit = (sponsor) => {
-    history.push(`/app/summits/${currentSummit.id}/sponsors/${sponsor.id}`);
+    history.push(getEditUrl(sponsor.id));
   };
 
   const handleDelete = (sponsorId) => {
@@ -103,7 +107,12 @@ const SponsorListPage = ({
     {
       columnKey: "company_name",
       header: T.translate("sponsor_list.company"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.company_name}
+        </TextLink>
+      )
     },
     {
       columnKey: "sponsorships",
