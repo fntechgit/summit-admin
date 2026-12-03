@@ -15,6 +15,7 @@ import React, { useEffect } from "react";
 import { connect } from "react-redux";
 import T from "i18n-react/dist/i18n-react";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import { getSummitById } from "../../actions/summit-actions";
 import { getEmailFlowEvents } from "../../actions/email-flows-events-actions";
@@ -38,10 +39,11 @@ const EmailFlowEventListPage = ({
     }
   }, [currentSummit]);
 
+  const getEditUrl = (emailFlowEventId) =>
+    `/app/summits/${currentSummit.id}/email-flow-events/${emailFlowEventId}`;
+
   const handleEdit = (row) => {
-    history.push(
-      `/app/summits/${currentSummit.id}/email-flow-events/${row.id}`
-    );
+    history.push(getEditUrl(row.id));
   };
 
   const handleSearch = (newTerm) => {
@@ -64,7 +66,12 @@ const EmailFlowEventListPage = ({
     {
       columnKey: "flow_name",
       header: T.translate("email_flow_event_list.flow_name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.flow_name}
+        </TextLink>
+      )
     },
     {
       columnKey: "event_type_name",

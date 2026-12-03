@@ -18,6 +18,7 @@ import { Box, Button } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import { FormikProvider, useFormik } from "formik";
 import CompanyInputMUI from "openstack-uicore-foundation/lib/components/mui/formik-inputs/company-input";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
@@ -82,8 +83,9 @@ const RegistrationCompaniesListPage = ({
       .then(refreshCompanies)
       .catch(() => {});
 
-  const handleEditCompany = (company) =>
-    history.push(`/app/companies/${company.id}`);
+  const getEditUrl = (companyId) => `/app/companies/${companyId}`;
+
+  const handleEditCompany = (company) => history.push(getEditUrl(company.id));
 
   const handleSearch = (searchTerm) =>
     getRegistrationCompanies(
@@ -113,7 +115,12 @@ const RegistrationCompaniesListPage = ({
     {
       columnKey: "name",
       header: T.translate("registration_companies.name"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.name}
+        </TextLink>
+      )
     }
   ];
 
