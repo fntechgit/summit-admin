@@ -236,8 +236,9 @@ describe("addMenuLinks", () => {
       subItems: [
         {
           name: "events",
-          crumbUrl: "summits/1/events",
-          subItems: [{ name: "event_list", linkUrl: "summits/1/events" }]
+          subItems: [
+            { name: "event_list", crumb: true, linkUrl: "summits/1/events" }
+          ]
         },
         { name: "schedule", linkUrl: "summits/1/events/schedule" }
       ]

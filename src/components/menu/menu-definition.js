@@ -110,7 +110,6 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "events",
-        crumbUrl: `summits/${summitId}/events`,
         subItems: [
           {
             name: "new_event",
@@ -119,6 +118,7 @@ export const getSummitItems = (summitId) => [
           },
           {
             name: "event_list",
+            crumb: true,
             linkUrl: `summits/${summitId}/events`,
             accessRoute: "events"
           },
@@ -142,10 +142,10 @@ export const getSummitItems = (summitId) => [
       {
         name: "track_chairs",
         accessRoute: "track-chairs",
-        crumbUrl: `summits/${summitId}/track-chairs`,
         subItems: [
           {
             name: "track_chair_list",
+            crumb: true,
             linkUrl: `summits/${summitId}/track-chairs`,
             accessRoute: "track-chairs"
           },
@@ -168,10 +168,10 @@ export const getSummitItems = (summitId) => [
       },
       {
         name: "summit_speakers",
-        crumbUrl: `summits/${summitId}/speakers`,
         subItems: [
           {
             name: "summit_speaker_list",
+            crumb: true,
             linkUrl: `summits/${summitId}/speakers`,
             accessRoute: "speakers"
           },
@@ -219,10 +219,10 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "attendees",
-        crumbUrl: `summits/${summitId}/attendees`,
         subItems: [
           {
             name: "attendee-list",
+            crumb: true,
             linkUrl: `summits/${summitId}/attendees`,
             accessRoute: "attendees"
           },
@@ -270,10 +270,10 @@ export const getSummitItems = (summitId) => [
     subItems: [
       {
         name: "purchase_orders",
-        crumbUrl: `summits/${summitId}/purchase-orders`,
         subItems: [
           {
             name: "purchase_order_list",
+            crumb: true,
             linkUrl: `summits/${summitId}/purchase-orders`,
             accessRoute: "purchase-orders"
           },
@@ -339,10 +339,10 @@ export const getSummitItems = (summitId) => [
   {
     name: "sponsors",
     accessRoute: "sponsors",
-    crumbUrl: `summits/${summitId}/sponsors`,
     subItems: [
       {
         name: "sponsor_list",
+        crumb: true,
         linkUrl: `summits/${summitId}/sponsors`,
         accessRoute: "sponsors"
       },

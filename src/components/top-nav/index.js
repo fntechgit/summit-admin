@@ -41,7 +41,9 @@ const SHORT_VIEWPORT_MAX_HEIGHT = 500;
 export const addMenuLinks = (items, map = new Map(), folders = []) => {
   items.forEach((item) => {
     if (item.subItems) {
-      const crumbUrl = item.crumbUrl && `/app/${item.crumbUrl}`;
+      // a folder links to its child marked `crumb` (its list page)
+      const crumbLink = item.subItems.find((sub) => sub.crumb)?.linkUrl;
+      const crumbUrl = crumbLink && `/app/${crumbLink}`;
       addMenuLinks(item.subItems, map, [
         ...folders,
         { name: item.name, crumbUrl }
