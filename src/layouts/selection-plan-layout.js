@@ -15,6 +15,7 @@ import React from "react";
 import { Route, Switch } from "react-router-dom";
 import T from "i18n-react/dist/i18n-react";
 import { Breadcrumb } from "react-breadcrumbs";
+import Restrict from "../routes/restrict";
 import SelectionPlanListPage from "../pages/selection-plans/selection-plan-list-page";
 import SelectionPlanIdLayout from "./selection-plan-id-layout";
 import NoMatchPage from "../pages/no-match-page";
@@ -49,4 +50,4 @@ const SelectionPlanLayout = ({ match }) => (
   </div>
 );
 
-export default SelectionPlanLayout;
+export default Restrict(SelectionPlanLayout, "selection_plans");
