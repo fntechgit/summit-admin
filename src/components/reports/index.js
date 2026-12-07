@@ -13,7 +13,6 @@
 
 import SingleTagReport from "./tag-single-report";
 import TagReport from "./tag-report";
-import RsvpReport from "./rsvp-report";
 import RsvpEventReport from "./rsvp-event-report";
 import RoomReport from "./room-report";
 import RoomManifestReport from "./room-manifest-report";
@@ -26,7 +25,6 @@ import MetricsReport from "./metrics-report";
 import AttendeeReport from "./attendee-report";
 
 export {
-  RsvpReport,
   RsvpEventReport,
   RoomReport,
   RoomManifestReport,
