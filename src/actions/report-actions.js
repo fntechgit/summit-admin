@@ -31,7 +31,8 @@ import {
   getAccessTokenSafely,
   isNumericString,
   joinCVSChunksAndNormalizeHeaders,
-  sequenced
+  sequenced,
+  toCSV
 } from "../utils/methods";
 import {
   DEFAULT_CURRENT_PAGE,
@@ -50,6 +51,10 @@ export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
 export const REQUEST_RSVP_REPORT = "REQUEST_RSVP_REPORT";
 export const RECEIVE_RSVP_REPORT = "RECEIVE_RSVP_REPORT";
+export const REQUEST_RSVP_EVENT_TEMPLATE = "REQUEST_RSVP_EVENT_TEMPLATE";
+export const RECEIVE_RSVP_EVENT_TEMPLATE = "RECEIVE_RSVP_EVENT_TEMPLATE";
+export const REQUEST_RSVP_EVENT_REPORT = "REQUEST_RSVP_EVENT_REPORT";
+export const RECEIVE_RSVP_EVENT_REPORT = "RECEIVE_RSVP_EVENT_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -300,6 +305,154 @@ export const exportRsvpReport =
           })
         )
       )
+      .finally(() => {
+        dispatch(stopLoading());
+      });
+  };
+
+// multi-choice answers hold comma-separated value ids
+export const getRsvpAnswerValue = (answers, question) => {
+  const answer = answers.find(
+    (a) => String(a.question_id) === String(question.id)
+  );
+  const value = answer?.value ?? "";
+
+  if (!question.values?.length) return value;
+
+  return value
+    .split(",")
+    .map((id) => question.values.find((v) => String(v.id) === id)?.value)
+    .filter(Boolean)
+    .join(", ");
+};
+
+export const getRsvpEventTemplate = (eventId) => async (dispatch, getState) => {
+  const { currentSummitState } = getState();
+  const { currentSummit } = currentSummitState;
+
+  dispatch(startLoading());
+
+  const accessToken = await getAccessTokenSafely();
+  const params = {
+    expand: "rsvp_template",
+    access_token: accessToken
+  };
+
+  return getRequest(
+    createAction(REQUEST_RSVP_EVENT_TEMPLATE),
+    createAction(RECEIVE_RSVP_EVENT_TEMPLATE),
+    `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/${eventId}`,
+    snackbarErrorHandler
+  )(params)(dispatch)
+    .catch(() => {})
+    .finally(() => {
+      dispatch(stopLoading());
+    });
+};
+
+// shared by the RSVP event report list and its CSV export
+const buildRsvpEventReportParams = (term) => {
+  const params = {
+    expand: "answers",
+    order: "+id"
+  };
+
+  if (term) {
+    const escapedTerm = escapeFilterValue(term);
+    params["filter[]"] = [
+      `owner_full_name=@${escapedTerm},owner_email=@${escapedTerm}`
+    ];
+  }
+
+  return params;
+};
+
+// see sequenced(): search and paging can overlap
+const rsvpEventReportSeq = sequenced();
+
+export const getRsvpEventReport =
+  (
+    eventId,
+    term = "",
+    page = DEFAULT_CURRENT_PAGE,
+    perPage = DEFAULT_PER_PAGE
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { guardedDispatch } = rsvpEventReportSeq(dispatch);
+
+    guardedDispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildRsvpEventReportParams(term),
+      page,
+      per_page: perPage,
+      access_token: accessToken
+    };
+
+    return getRequest(
+      createAction(REQUEST_RSVP_EVENT_REPORT),
+      createAction(RECEIVE_RSVP_EVENT_REPORT),
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/${eventId}/rsvps`,
+      snackbarErrorHandler,
+      { term, perPage }
+    )(params)(guardedDispatch)
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+export const exportRsvpEventReport =
+  (eventId, term) => async (dispatch, getState) => {
+    const { currentSummitState, rsvpEventReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { totalCount, questions } = rsvpEventReportState;
+    const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/${eventId}/rsvps`;
+    const limit = pLimit(TEN);
+
+    dispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildRsvpEventReportParams(term),
+      per_page: EXPORT_PAGE_SIZE_200,
+      access_token: accessToken
+    };
+
+    // the CSV endpoint has no answers, so build the file from the JSON pages
+    return Promise.all(
+      Array.from({ length: totalPages }, (_, i) =>
+        limit(() =>
+          getRequest(
+            null,
+            createAction(DUMMY_ACTION),
+            endpoint,
+            snackbarErrorHandler
+          )({ ...params, page: i + DEFAULT_CURRENT_PAGE })(dispatch)
+        )
+      )
+    )
+      .then((pages) => {
+        const rsvps = pages.flatMap(({ response }) => response.data);
+        if (rsvps.length > 0) {
+          const header = ["#", ...questions.map((q) => q.label)];
+          const rows = rsvps.map((rsvp, idx) => [
+            idx + 1,
+            ...questions.map((q) => getRsvpAnswerValue(rsvp.answers, q))
+          ]);
+          // the BOM makes Excel read the file as UTF-8
+          downloadFileByContent(
+            `${currentSummit.id}-rsvp-report-${eventId}.csv`,
+            `\uFEFF${toCSV([header, ...rows])}`,
+            "text/csv;charset=utf-8"
+          );
+        }
+      })
+      .catch(() => {})
       .finally(() => {
         dispatch(stopLoading());
       });

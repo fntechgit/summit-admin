@@ -11,8 +11,11 @@ import {
 } from "openstack-uicore-foundation/lib/utils/actions";
 import * as methods from "../../utils/methods";
 import {
+  exportRsvpEventReport,
   exportRsvpReport,
+  getRsvpEventReport,
   getRsvpReport,
+  RECEIVE_RSVP_EVENT_REPORT,
   RECEIVE_RSVP_REPORT
 } from "../report-actions";
 
@@ -125,6 +128,114 @@ describe("RSVP report actions", () => {
         type: SET_SNACKBAR_MESSAGE,
         payload: expect.objectContaining({ type: "error" })
       })
+    );
+  });
+  
+  it("searches an event's RSVPs by owner, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const sent = [];
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC, url) => (params) => (dispatch) => {
+        sent.push({ url, params });
+        if (sent.length === 1) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { data: [{ id: "stale" }] } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { data: [{ id: "fresh" }] } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getRsvpEventReport(7));
+    expect(store.getActions()[0].type).toBe(START_LOADING);
+    await flushPromises();
+
+    await store.dispatch(getRsvpEventReport(7, "ann", 1, 50));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sent[1].url).toBe(
+      "https://api.test/api/v1/summits/1/events/7/rsvps"
+    );
+    expect(sent.map(({ params }) => params["filter[]"])).toEqual([
+      undefined,
+      ["owner_full_name=@ann,owner_email=@ann"]
+    ]);
+    expect(sent[1].params).toMatchObject({
+      expand: "answers",
+      order: "+id",
+      page: 1,
+      per_page: 50
+    });
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_RSVP_EVENT_REPORT
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("exports every page of an event's RSVPs with one column per question and multi-choice ids as values", async () => {
+    const pageOf = (data) => () => () =>
+      Promise.resolve({ response: { data } });
+    getRequest
+      .mockImplementationOnce(() =>
+        pageOf([
+          {
+            id: 1,
+            answers: [
+              { question_id: "10", value: "Ann" },
+              { question_id: "11", value: "100,102" }
+            ]
+          }
+        ])
+      )
+      .mockImplementationOnce(() =>
+        pageOf([{ id: 2, answers: [{ question_id: "11", value: "999" }] }])
+      );
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      rsvpEventReportState: {
+        totalCount: 201,
+        questions: [
+          { id: 10, label: "Name" },
+          {
+            id: 11,
+            label: "Diet",
+            values: [
+              { id: 100, value: "Vegan" },
+              { id: 102, value: "Halal" }
+            ]
+          }
+        ]
+      }
+    });
+
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+
+    await store.dispatch(exportRsvpEventReport(7, "ann"));
+
+    expect(getRequest.mock.calls[0][2]).toBe(
+      "https://api.test/api/v1/summits/1/events/7/rsvps"
+    );
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      ["#", "Name", "Diet"],
+      [1, "Ann", "Vegan, Halal"],
+      [2, "", ""]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-rsvp-report-7.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
     );
   });
 });

@@ -2209,6 +2209,8 @@
     "export": "Export",
     "details": "Details",
     "activities": "{count} activities",
+    "rsvp_event_title": "Event {id}",
+    "rsvps_count": "RSVPs ({count})",
     "columns": {
       "title": "Title",
       "start_date": "Start Date",
@@ -2220,7 +2222,8 @@
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
-      "selection_plan": "Filter by Selection Plan"
+      "selection_plan": "Filter by Selection Plan",
+      "search_rsvps": "Search by Name or Email"
     }
   },
   "badge_type_list": {
