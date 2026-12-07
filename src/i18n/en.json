@@ -2207,6 +2207,15 @@
     "speaker_empty_bio_filter": "Show only speakers with empty bio",
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
+    "details": "Details",
+    "activities": "activities",
+    "columns": {
+      "title": "Title",
+      "start_date": "Start Date",
+      "end_date": "End Date",
+      "rsvps": "RSVPs",
+      "wait_list": "Wait List"
+    },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
       "select_fields": "Select data to display",

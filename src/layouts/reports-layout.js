@@ -17,6 +17,7 @@ import T from "i18n-react/dist/i18n-react";
 import { Breadcrumb } from "react-breadcrumbs";
 import Restrict from "../routes/restrict";
 import ReportListPage from "../pages/reports/report-list-page";
+import RsvpReportPage from "../pages/reports/rsvp-report-page";
 import NoMatchPage from "../pages/no-match-page";
 import {
   AttendeeReport,
@@ -27,7 +28,6 @@ import {
   RoomReport,
   RoomManifestReport,
   RsvpEventReport,
-  RsvpReport,
   SingleTagReport,
   SmartPresentationReport,
   SmartSpeakerReport,
@@ -57,7 +57,7 @@ const ReportsLayout = ({ match }) => (
                 strict
                 exact
                 path={`${props.match.url}`}
-                component={RsvpReport}
+                component={RsvpReportPage}
               />
               <Route
                 strict

@@ -18,10 +18,27 @@ import {
   startLoading,
   authErrorHandler,
   fetchResponseHandler,
-  fetchErrorHandler
+  fetchErrorHandler,
+  getRawCSV,
+  downloadFileByContent,
+  snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
-import { getAccessTokenSafely } from "../utils/methods";
-import { DUMMY_ACTION } from "../utils/constants";
+import pLimit from "p-limit";
+import {
+  escapeFilterValue,
+  getAccessTokenSafely,
+  isNumericString,
+  joinCVSChunksAndNormalizeHeaders,
+  sequenced
+} from "../utils/methods";
+import {
+  DEFAULT_CURRENT_PAGE,
+  DEFAULT_ORDER_DIR,
+  DEFAULT_PER_PAGE,
+  DUMMY_ACTION,
+  EXPORT_PAGE_SIZE_200,
+  TEN
+} from "../utils/constants";
 
 export const REQUEST_REPORT = "REQUEST_REPORT";
 export const RECEIVE_REPORT = "RECEIVE_REPORT";
@@ -29,6 +46,8 @@ export const REQUEST_EXPORT_REPORT = "REQUEST_EXPORT_REPORT";
 export const RECEIVE_EXPORT_REPORT = "RECEIVE_EXPORT_REPORT";
 export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
+export const REQUEST_RSVP_REPORT = "REQUEST_RSVP_REPORT";
+export const RECEIVE_RSVP_REPORT = "RECEIVE_RSVP_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -165,6 +184,114 @@ export const exportReport =
 
     // cleanup, file already created
     dispatch(createAction(RESET_EXPORT_REPORT)({}));
+  };
+
+// shared by the RSVP report list and its CSV export
+const buildRsvpReportParams = (term, order, orderDir) => {
+  const filter = ["rsvp_type<>None"];
+  const params = {
+    fields: "id,title,start_date,end_date,rsvp_regular_count,rsvp_wait_count",
+    relations: "none"
+  };
+
+  if (term) {
+    const escapedTerm = escapeFilterValue(term);
+    let searchString =
+      `title=@${escapedTerm},` +
+      `abstract=@${escapedTerm},` +
+      `speaker=@${escapedTerm},` +
+      `speaker_email=@${escapedTerm}`;
+    if (isNumericString(term)) searchString += `,id==${term}`;
+    filter.push(searchString);
+  }
+
+  params["filter[]"] = filter;
+
+  if (order != null && orderDir != null) {
+    params.order = `${orderDir === DEFAULT_ORDER_DIR ? "+" : "-"}${order}`;
+  }
+
+  return params;
+};
+
+// see sequenced(): search, sort and paging can overlap
+const rsvpReportSeq = sequenced();
+
+export const getRsvpReport =
+  (
+    term = "",
+    page = DEFAULT_CURRENT_PAGE,
+    perPage = DEFAULT_PER_PAGE,
+    order = "start_date",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { guardedDispatch } = rsvpReportSeq(dispatch);
+
+    guardedDispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildRsvpReportParams(term, order, orderDir),
+      page,
+      per_page: perPage,
+      access_token: accessToken
+    };
+
+    return getRequest(
+      createAction(REQUEST_RSVP_REPORT),
+      createAction(RECEIVE_RSVP_REPORT),
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`,
+      snackbarErrorHandler,
+      { term, order, orderDir, perPage, summitTZ: currentSummit.time_zone_id }
+    )(params)(guardedDispatch)
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+export const exportRsvpReport =
+  (term, order, orderDir) => async (dispatch, getState) => {
+    const { currentSummitState, rsvpReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { totalCount } = rsvpReportState;
+    const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/csv`;
+    const limit = pLimit(TEN);
+
+    dispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildRsvpReportParams(term, order, orderDir),
+      per_page: EXPORT_PAGE_SIZE_200,
+      access_token: accessToken
+    };
+
+    // the CSV endpoint is paged, so fetch every page and join them
+    return Promise.all(
+      Array.from({ length: totalPages }, (_, i) =>
+        limit(() =>
+          getRawCSV(endpoint, { ...params, page: i + DEFAULT_CURRENT_PAGE })
+        )
+      )
+    )
+      .then((files) => {
+        if (files.length > 0) {
+          downloadFileByContent(
+            `${currentSummit.id}-rsvp-report.csv`,
+            joinCVSChunksAndNormalizeHeaders(files),
+            "text/csv;charset=utf-8"
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        dispatch(stopLoading());
+      });
   };
 
 export const flattenData = (data) => {
