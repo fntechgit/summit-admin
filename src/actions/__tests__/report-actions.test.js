@@ -64,9 +64,10 @@ describe("RSVP report actions", () => {
     await flushPromises();
 
     expect(sentParams.map((p) => p["filter[]"])).toEqual([
-      ["rsvp_type<>None"],
+      ["rsvp_type<>None", "class_name==Presentation"],
       [
         "rsvp_type<>None",
+        "class_name==Presentation",
         "title=@42,abstract=@42,speaker=@42,speaker_email=@42,id==42"
       ]
     ]);
@@ -94,6 +95,7 @@ describe("RSVP report actions", () => {
     expect(url).toBe("https://api.test/api/v1/summits/1/events/csv");
     expect(params["filter[]"]).toEqual([
       "rsvp_type<>None",
+      "class_name==Presentation",
       "title=@keynote,abstract=@keynote,speaker=@keynote,speaker_email=@keynote"
     ]);
     expect(params.order).toBe("+title");

@@ -188,7 +188,7 @@ export const exportReport =
 
 // shared by the RSVP report list and its CSV export
 const buildRsvpReportParams = (term, order, orderDir) => {
-  const filter = ["rsvp_type<>None"];
+  const filter = ["rsvp_type<>None", "class_name==Presentation"];
   const params = {
     fields: "id,title,start_date,end_date,rsvp_regular_count,rsvp_wait_count",
     relations: "none"
