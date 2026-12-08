@@ -315,11 +315,15 @@ export const getRsvpAnswerValue = (answers, question) => {
     .join(", ");
 };
 
+// see sequenced(): leaving one event and opening another can overlap
+const rsvpEventTemplateSeq = sequenced();
+
 export const getRsvpEventTemplate = (eventId) => async (dispatch, getState) => {
   const { currentSummitState } = getState();
   const { currentSummit } = currentSummitState;
+  const { guardedDispatch } = rsvpEventTemplateSeq(dispatch);
 
-  dispatch(startLoading());
+  guardedDispatch(startLoading());
 
   const accessToken = await getAccessTokenSafely();
   const params = {
@@ -332,10 +336,10 @@ export const getRsvpEventTemplate = (eventId) => async (dispatch, getState) => {
     createAction(RECEIVE_RSVP_EVENT_TEMPLATE),
     `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/${eventId}`,
     snackbarErrorHandler
-  )(params)(dispatch)
+  )(params)(guardedDispatch)
     .catch(() => {})
     .finally(() => {
-      dispatch(stopLoading());
+      guardedDispatch(stopLoading());
     });
 };
 
