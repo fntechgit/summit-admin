@@ -19,6 +19,7 @@ import Restrict from "../routes/restrict";
 import ReportListPage from "../pages/reports/report-list-page";
 import RsvpReportPage from "../pages/reports/rsvp-report-page";
 import RsvpEventReportPage from "../pages/reports/rsvp-event-report-page";
+import SingleTagReportPage from "../pages/reports/single-tag-report-page";
 import NoMatchPage from "../pages/no-match-page";
 import {
   AttendeeReport,
@@ -28,7 +29,6 @@ import {
   PresentationVideoReport,
   RoomReport,
   RoomManifestReport,
-  SingleTagReport,
   SmartPresentationReport,
   SmartSpeakerReport,
   TagReport
@@ -135,7 +135,7 @@ const ReportsLayout = ({ match }) => (
                 strict
                 exact
                 path={`${props.match.url}/:tag_id(\\d+)`}
-                component={SingleTagReport}
+                component={SingleTagReportPage}
               />
             </Switch>
           </div>

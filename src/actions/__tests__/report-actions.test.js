@@ -12,12 +12,15 @@ import * as methods from "../../utils/methods";
 import {
   exportRsvpEventReport,
   exportRsvpReport,
+  exportSingleTagReport,
   getRsvpEventReport,
   getRsvpEventTemplate,
   getRsvpReport,
+  getSingleTagReport,
   RECEIVE_RSVP_EVENT_REPORT,
   RECEIVE_RSVP_EVENT_TEMPLATE,
-  RECEIVE_RSVP_REPORT
+  RECEIVE_RSVP_REPORT,
+  RECEIVE_SINGLE_TAG_REPORT
 } from "../report-actions";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -28,9 +31,14 @@ jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
   downloadFileByContent: jest.fn()
 }));
 
+jest.mock("i18n-react/dist/i18n-react", () => ({
+  __esModule: true,
+  default: { translate: (key) => key }
+}));
+
 const mockStore = configureStore([thunk]);
 
-describe("RSVP report actions", () => {
+describe("report actions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.API_BASE_URL = "https://api.test";
@@ -255,6 +263,119 @@ describe("RSVP report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-rsvp-report-7.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("filters published presentations by the escaped tag name, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const sentParams = [];
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC) => (params) => (dispatch) => {
+        sentParams.push(params);
+        if (sentParams.length === 1) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { data: [{ id: "stale" }] } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { data: [{ id: "fresh" }] } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      singleTagReportState: { tag: "AI, ML" }
+    });
+    const stalePromise = store.dispatch(getSingleTagReport());
+    expect(store.getActions()[0].type).toBe(START_LOADING);
+    await flushPromises();
+
+    await store.dispatch(getSingleTagReport("ann", 1, 50, "id", -1));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sentParams.map((p) => p["filter[]"])).toEqual([
+      ["tags==AI\\, ML", "published==1", "class_name==Presentation"],
+      [
+        "tags==AI\\, ML",
+        "published==1",
+        "class_name==Presentation",
+        "title=@ann,abstract=@ann,speaker=@ann,speaker_email=@ann"
+      ]
+    ]);
+    expect(sentParams.map((p) => p.order)).toEqual(["+id", "-id"]);
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_SINGLE_TAG_REPORT
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("doesn't load events when the tag lookup failed", async () => {
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      singleTagReportState: { tag: "" }
+    });
+
+    await store.dispatch(getSingleTagReport());
+
+    expect(getRequest).not.toHaveBeenCalled();
+    expect(store.getActions()).toEqual([]);
+  });
+
+  it("exports every page of the tag's events with speakers then the moderator", async () => {
+    const pageOf = (data) => () => () =>
+      Promise.resolve({ response: { data } });
+    getRequest
+      .mockImplementationOnce(() =>
+        pageOf([
+          {
+            id: 1,
+            title: "Keynote",
+            attending_media: true,
+            speakers: [
+              { first_name: "Ann", last_name: "Lee" },
+              { first_name: "Bo", last_name: "Kim" }
+            ],
+            moderator: { first_name: "Cy", last_name: "Ray" }
+          }
+        ])
+      )
+      .mockImplementationOnce(() =>
+        pageOf([{ id: 2, title: "Panel", attending_media: false }])
+      );
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      singleTagReportState: { tag: "AI", totalCount: 201 }
+    });
+
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+
+    await store.dispatch(exportSingleTagReport(5, "", "id", 1));
+
+    expect(getRequest.mock.calls[0][2]).toBe(
+      "https://api.test/api/v1/summits/1/events"
+    );
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.event_id",
+        "reports.columns.title",
+        "reports.columns.speakers",
+        "reports.columns.att_media"
+      ],
+      [1, "Keynote", "Ann Lee, Bo Kim, Cy Ray", true],
+      [2, "Panel", "", false]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-tag-report-5.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );

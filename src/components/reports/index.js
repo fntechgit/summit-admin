@@ -11,7 +11,6 @@
  * limitations under the License.
  * */
 
-import SingleTagReport from "./tag-single-report";
 import TagReport from "./tag-report";
 import RoomReport from "./room-report";
 import RoomManifestReport from "./room-manifest-report";
@@ -30,7 +29,6 @@ export {
   FeedbackReport,
   FeedbackGroupReport,
   TagReport,
-  SingleTagReport,
   SmartSpeakerReport,
   SmartPresentationReport,
   MetricsReport,

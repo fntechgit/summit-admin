@@ -2211,12 +2211,17 @@
     "activities": "activities",
     "rsvp_event_title": "Event {id}",
     "rsvps_count": "RSVPs ({count})",
+    "tag_title": "Tag {id}",
+    "events_count": "Events ({count})",
     "columns": {
       "title": "Title",
       "start_date": "Start Date",
       "end_date": "End Date",
       "rsvps": "RSVPs",
-      "wait_list": "Wait List"
+      "wait_list": "Wait List",
+      "event_id": "Event Id",
+      "speakers": "Speakers",
+      "att_media": "Att. Media"
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",

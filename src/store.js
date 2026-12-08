@@ -64,6 +64,7 @@ import tagGroupReducer from "./reducers/tags/tag-group-reducer";
 import reportReducer from "./reducers/reports/report-reducer";
 import rsvpReportReducer from "./reducers/reports/rsvp-report-reducer";
 import rsvpEventReportReducer from "./reducers/reports/rsvp-event-report-reducer";
+import singleTagReportReducer from "./reducers/reports/single-tag-report-reducer";
 import roomBookingReducer from "./reducers/room_bookings/room-booking-reducer";
 import roomBookingListReducer from "./reducers/room_bookings/room-booking-list-reducer";
 import roomBookingAttributeTypeReducer from "./reducers/room_bookings/room-booking-attribute-type-reducer";
@@ -258,6 +259,7 @@ const reducers = persistCombineReducers(config, {
   currentReportState: reportReducer,
   rsvpReportState: rsvpReportReducer,
   rsvpEventReportState: rsvpEventReportReducer,
+  singleTagReportState: singleTagReportReducer,
   currentRoomBookingState: roomBookingReducer,
   currentRoomBookingListState: roomBookingListReducer,
   currentRoomBookingAttributeTypeState: roomBookingAttributeTypeReducer,
