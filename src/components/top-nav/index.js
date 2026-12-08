@@ -37,11 +37,17 @@ const REGULAR_BAR_HEIGHT = 56;
 const SUB_BAR_HEIGHT = 36;
 const SHORT_VIEWPORT_MAX_HEIGHT = 500;
 
-// key: a menu link's pathname; value: the folders it sits in, outermost first
+// key: a menu link's pathname; value: the folders it sits in ({ name, crumbUrl }), outermost first
 export const addMenuLinks = (items, map = new Map(), folders = []) => {
   items.forEach((item) => {
     if (item.subItems) {
-      addMenuLinks(item.subItems, map, [...folders, item.name]);
+      // a folder links to its child marked `crumb` (its list page)
+      const crumbLink = item.subItems.find((sub) => sub.crumb)?.linkUrl;
+      const crumbUrl = crumbLink && `/app/${crumbLink}`;
+      addMenuLinks(item.subItems, map, [
+        ...folders,
+        { name: item.name, crumbUrl }
+      ]);
     } else if (item.linkUrl) {
       map.set(`/app/${item.linkUrl}`, folders);
     }
@@ -71,18 +77,19 @@ export const insertMenuFolders = (menuMap, summitId) => (crumbs) => {
   // skip a folder that repeats a route crumb (e.g. "Activities / Activities")
   const folderCrumbs = folders
     .filter(
-      (name) =>
+      ({ name }) =>
         !routeCrumbs.some(
           (crumb) => crumb.title === T.translate(`menu.${name}`)
         )
     )
-    .map((name) => ({
-      id: `menu-folder-${name}`,
-      title: (
-        <span className="crumb-folder">{T.translate(`menu.${name}`)}</span>
-      ),
-      pathname: anchor
-    }));
+    .map(({ name, crumbUrl }) => {
+      const label = T.translate(`menu.${name}`);
+      return {
+        id: `menu-folder-${name}`,
+        title: crumbUrl ? label : <span className="crumb-folder">{label}</span>,
+        pathname: crumbUrl || anchor
+      };
+    });
 
   return [...crumbs.slice(0, anchorIndex + 1), ...folderCrumbs, ...routeCrumbs];
 };
@@ -216,7 +223,7 @@ const TopNav = ({ isLoggedUser, currentSummit, member }) => {
             borderBottom: 1,
             borderColor: "divider",
             overflowX: "auto",
-            // menu folder crumbs are labels, not links
+            // menu folder crumbs without a crumbUrl are labels, not links
             "& .breadcrumbs__crumb:has(.crumb-folder)": {
               pointerEvents: "none",
               color: "inherit"
