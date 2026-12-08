@@ -2221,7 +2221,24 @@
       "wait_list": "Wait List",
       "event_id": "Event Id",
       "speakers": "Speakers",
-      "att_media": "Att. Media"
+      "att_media": "Att. Media",
+      "date": "Date",
+      "time": "Time",
+      "activity": "Activity",
+      "room": "Room",
+      "venue": "Venue",
+      "capacity": "Capacity",
+      "speaker_count": "# Speakers",
+      "session_type": "Session Type",
+      "materials": "Presentation Materials",
+      "moderator": "Moderator",
+      "speaker": "Speaker {number}"
+    },
+    "filters": {
+      "tracks": "Tracks",
+      "all_tracks": "All tracks",
+      "rooms": "Rooms",
+      "all_rooms": "All rooms"
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",

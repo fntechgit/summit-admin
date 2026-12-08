@@ -10,19 +10,23 @@ import {
 } from "openstack-uicore-foundation/lib/utils/actions";
 import * as methods from "../../utils/methods";
 import {
+  exportRoomManifestReport,
   exportRsvpEventReport,
   exportRsvpReport,
   exportSingleTagReport,
+  getRoomManifestReport,
   getRsvpEventReport,
   getRsvpEventTemplate,
   getRsvpReport,
   getSingleTagReport,
   getSingleTagReportTag,
+  RECEIVE_ROOM_MANIFEST_REPORT,
   RECEIVE_RSVP_EVENT_REPORT,
   RECEIVE_RSVP_EVENT_TEMPLATE,
   RECEIVE_RSVP_REPORT,
   RECEIVE_SINGLE_TAG_REPORT,
-  RECEIVE_SINGLE_TAG_REPORT_TAG
+  RECEIVE_SINGLE_TAG_REPORT_TAG,
+  REQUEST_ROOM_MANIFEST_REPORT
 } from "../report-actions";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -417,6 +421,163 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-tag-report-5.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("loads every page of the filtered room manifest, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const sentParams = [];
+    let releaseStale;
+    getRequest.mockImplementation(() => (params) => () => {
+      sentParams.push(params);
+      if (sentParams.length === 1) {
+        return new Promise((resolve) => {
+          releaseStale = () =>
+            resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
+        });
+      }
+      return Promise.resolve({
+        response: { last_page: 2, data: [{ id: `fresh-${params.page}` }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    const stalePromise = store.dispatch(getRoomManifestReport());
+    expect(store.getActions().map((a) => a.type)).toEqual([
+      START_LOADING,
+      REQUEST_ROOM_MANIFEST_REPORT
+    ]);
+    await flushPromises();
+
+    await store.dispatch(
+      getRoomManifestReport("ann", [3, 4], [7], "location", -1)
+    );
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sentParams[1]["filter[]"]).toEqual([
+      "published==1",
+      "class_name==Presentation",
+      "track_id==3||4",
+      "location_id==7",
+      "title=@ann,abstract=@ann,speaker=@ann,speaker_email=@ann"
+    ]);
+    expect(sentParams.map((p) => [p.page, p.order])).toEqual([
+      [1, "+start_date"],
+      [1, "-location,+start_date"],
+      [2, "-location,+start_date"]
+    ]);
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_ROOM_MANIFEST_REPORT
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response.data).toEqual([
+      { id: "fresh-1" },
+      { id: "fresh-2" }
+    ]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("exports the loaded room manifest with a column per speaker of the largest session", () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    const event = {
+      day: "Tuesday 13th",
+      start_date: 1791903600,
+      time: "10:00 am - 11:00 am",
+      location: { name: "Room A", capacity: 50, venue: { name: "Hall" } },
+      type: { name: "Panel" }
+    };
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      roomManifestReportState: {
+        speakerTotal: 2,
+        events: [
+          {
+            ...event,
+            id: 1,
+            title: "Keynote",
+            speakers: [
+              {
+                first_name: "Ann",
+                last_name: "Lee",
+                title: "CTO",
+                company: "Acme",
+                email: "ann@acme.com",
+                phone_number: "555"
+              },
+              { first_name: "Bo", last_name: "Kim" }
+            ],
+            moderator: {
+              first_name: "Cy",
+              last_name: "Ray",
+              email: "cy@x.com"
+            },
+            media_uploads: [
+              { id: 8, filename: "a.pdf", public_url: "https://cdn/a.pdf" },
+              { id: 9, filename: "b.pdf", public_url: "https://cdn/b.pdf" }
+            ]
+          },
+          { ...event, id: 2, title: "Panel", speakers: [], moderator: null }
+        ]
+      }
+    });
+
+    store.dispatch(exportRoomManifestReport());
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.date",
+        "reports.columns.event_id",
+        "reports.columns.time",
+        "reports.columns.activity",
+        "reports.columns.room",
+        "reports.columns.venue",
+        "reports.columns.capacity",
+        "reports.columns.speaker_count",
+        "reports.columns.session_type",
+        "reports.columns.materials",
+        "reports.columns.moderator",
+        "reports.columns.speaker",
+        "reports.columns.speaker"
+      ],
+      [
+        "Tuesday 13th",
+        1,
+        "10:00 am - 11:00 am",
+        "Keynote",
+        "Room A",
+        "Hall",
+        50,
+        2,
+        "Panel",
+        "https://cdn/a.pdf, https://cdn/b.pdf",
+        "Cy Ray\ncy@x.com",
+        "Ann Lee\nCTO, Acme\nann@acme.com\n555",
+        "Bo Kim"
+      ],
+      [
+        "Tuesday 13th",
+        2,
+        "10:00 am - 11:00 am",
+        "Panel",
+        "Room A",
+        "Hall",
+        50,
+        0,
+        "Panel",
+        "",
+        "",
+        "",
+        ""
+      ]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-room-manifest-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );

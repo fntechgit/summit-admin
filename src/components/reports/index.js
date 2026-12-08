@@ -13,7 +13,6 @@
 
 import TagReport from "./tag-report";
 import RoomReport from "./room-report";
-import RoomManifestReport from "./room-manifest-report";
 import PresentationVideoReport from "./presentation-video-report";
 import FeedbackReport from "./feedback-report";
 import FeedbackGroupReport from "./feedback-group-report";
@@ -24,7 +23,6 @@ import AttendeeReport from "./attendee-report";
 
 export {
   RoomReport,
-  RoomManifestReport,
   PresentationVideoReport,
   FeedbackReport,
   FeedbackGroupReport,
