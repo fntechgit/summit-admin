@@ -17,6 +17,7 @@ import T from "i18n-react/dist/i18n-react";
 import { Box, Button } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import { getCompanies, deleteCompany } from "../../actions/company-actions";
 import { DEFAULT_CURRENT_PAGE } from "../../utils/constants";
@@ -33,9 +34,20 @@ const CompanyListPage = ({
   getCompanies,
   deleteCompany
 }) => {
+  const getEditUrl = (companyId) => `/app/companies/${companyId}`;
+
   const columns = [
     { columnKey: "id", header: "Id", sortable: true },
-    { columnKey: "name", header: T.translate("general.name"), sortable: true },
+    {
+      columnKey: "name",
+      header: T.translate("general.name"),
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.name}
+        </TextLink>
+      )
+    },
     { columnKey: "contact_email", header: T.translate("general.email") },
     {
       columnKey: "member_level",
@@ -53,7 +65,7 @@ const CompanyListPage = ({
   }, []);
 
   const handleEdit = (company) => {
-    history.push(`/app/companies/${company.id}`);
+    history.push(getEditUrl(company.id));
   };
 
   const handleDelete = (companyId) => {

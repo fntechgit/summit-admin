@@ -17,6 +17,7 @@ import T from "i18n-react/dist/i18n-react";
 import { Box, Button, Divider } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import MuiDropdown from "openstack-uicore-foundation/lib/components/mui/dropdown";
 import {
   GridFilter,
@@ -162,8 +163,11 @@ const PromocodeListPage = ({
     );
   };
 
+  const getEditUrl = (promocodeId) =>
+    `/app/summits/${currentSummit.id}/promocodes/${promocodeId}`;
+
   const handleEdit = (promocode) => {
-    history.push(`/app/summits/${currentSummit.id}/promocodes/${promocode.id}`);
+    history.push(getEditUrl(promocode.id));
   };
 
   const handleNewPromocode = () => {
@@ -187,7 +191,12 @@ const PromocodeListPage = ({
     {
       columnKey: "code",
       header: T.translate("promocode_list.code"),
-      sortable: true
+      sortable: true,
+      render: (row) => (
+        <TextLink href={getEditUrl(row.id)} onNavigate={history.push}>
+          {row.code}
+        </TextLink>
+      )
     },
     {
       columnKey: "redeemed",

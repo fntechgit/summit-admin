@@ -41,7 +41,9 @@ describe("SponsorListPage", () => {
         currentSummitSponsorshipListState: { sponsorships: [] }
       };
 
-      renderWithRedux(<SponsorListPage />, { initialState });
+      renderWithRedux(<SponsorListPage history={{ push: jest.fn() }} />, {
+        initialState
+      });
 
       // The input should have the search term value
       const input = screen.getByPlaceholderText(/search_inventory_items/i);
