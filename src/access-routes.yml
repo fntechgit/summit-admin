@@ -274,6 +274,7 @@ inventory:
 selection_plans:
   - super-admins
   - administrators
+  - summit-front-end-administrators
 
 sponsor-edit:
   - super-admins
