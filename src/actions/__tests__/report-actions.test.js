@@ -14,8 +14,10 @@ import {
   exportRsvpEventReport,
   exportRsvpReport,
   getRsvpEventReport,
+  getRsvpEventTemplate,
   getRsvpReport,
   RECEIVE_RSVP_EVENT_REPORT,
+  RECEIVE_RSVP_EVENT_TEMPLATE,
   RECEIVE_RSVP_REPORT
 } from "../report-actions";
 
@@ -181,6 +183,46 @@ describe("RSVP report actions", () => {
     );
     expect(receives).toHaveLength(1);
     expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("drops the previous event's late RSVP template", async () => {
+    const urls = [];
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC, url) => () => (dispatch) => {
+        urls.push(url);
+        if (urls.length === 1) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { id: 7 } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { id: 8 } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getRsvpEventTemplate(7));
+    await flushPromises();
+
+    await store.dispatch(getRsvpEventTemplate(8));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(urls[1]).toBe("https://api.test/api/v1/summits/1/events/8");
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_RSVP_EVENT_TEMPLATE
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response).toEqual({ id: 8 });
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 

@@ -46,8 +46,16 @@ const RsvpEventReportPage = ({
     T.translate("reports.rsvp_event_title", { id: eventId });
 
   useEffect(() => {
-    getRsvpEventTemplate(eventId);
-    getRsvpEventReport(eventId, "", DEFAULT_CURRENT_PAGE, perPage);
+    // set on unmount: a superseded template call still resolves
+    let ignore = false;
+    getRsvpEventTemplate(eventId).then(() => {
+      if (!ignore) {
+        getRsvpEventReport(eventId, "", DEFAULT_CURRENT_PAGE, perPage);
+      }
+    });
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handlePageChange = (page) => {
