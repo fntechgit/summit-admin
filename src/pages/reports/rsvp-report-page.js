@@ -106,6 +106,8 @@ const RsvpReportPage = ({
     }
   ];
 
+  const tableOptions = { sortCol: order, sortDir: orderDir };
+
   return (
     <div className="container table-container">
       <h3>{T.translate("reports.rsvp_report")}</h3>
@@ -122,12 +124,12 @@ const RsvpReportPage = ({
         </Button>
       </GridToolbar>
       <Box sx={{ mb: 2 }}>
-        {totalCount} {T.translate("reports.activities")}
+        {T.translate("reports.activities", { count: totalCount })}
       </Box>
       <MuiTable
         columns={tableColumns}
         data={events}
-        options={{ sortCol: order, sortDir: orderDir }}
+        options={tableOptions}
         perPage={perPage}
         totalRows={totalCount}
         currentPage={currentPage}

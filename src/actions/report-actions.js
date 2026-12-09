@@ -208,7 +208,8 @@ const buildRsvpReportParams = (term, order, orderDir) => {
   params["filter[]"] = filter;
 
   if (order != null && orderDir != null) {
-    params.order = `${orderDir === DEFAULT_ORDER_DIR ? "+" : "-"}${order}`;
+    const orderDirSign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+    params.order = `${orderDirSign}${order}`;
   }
 
   return params;
@@ -228,11 +229,12 @@ export const getRsvpReport =
   async (dispatch, getState) => {
     const { currentSummitState } = getState();
     const { currentSummit } = currentSummitState;
-    const { guardedDispatch } = rsvpReportSeq(dispatch);
+    const { isCurrent, guardedDispatch } = rsvpReportSeq(dispatch);
 
     guardedDispatch(startLoading());
 
     const accessToken = await getAccessTokenSafely();
+    if (!isCurrent()) return Promise.resolve();
     const params = {
       ...buildRsvpReportParams(term, order, orderDir),
       page,

@@ -2208,7 +2208,7 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "details": "Details",
-    "activities": "activities",
+    "activities": "{count} activities",
     "columns": {
       "title": "Title",
       "start_date": "Start Date",

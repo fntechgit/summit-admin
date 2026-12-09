@@ -56,18 +56,15 @@ const rsvpReportReducer = (state = DEFAULT_STATE, action) => {
         last_page: lastPage
       } = payload.response;
 
+      const formatDate = (epoch) =>
+        epoch
+          ? epochToMomentTimeZone(epoch, state.summitTZ).format(DATETIME_FORMAT)
+          : "";
+
       const events = payload.response.data.map((e) => ({
         ...e,
-        start_date: e.start_date
-          ? epochToMomentTimeZone(e.start_date, state.summitTZ).format(
-              DATETIME_FORMAT
-            )
-          : "",
-        end_date: e.end_date
-          ? epochToMomentTimeZone(e.end_date, state.summitTZ).format(
-              DATETIME_FORMAT
-            )
-          : ""
+        start_date: formatDate(e.start_date),
+        end_date: formatDate(e.end_date)
       }));
 
       return {
