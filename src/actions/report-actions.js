@@ -328,15 +328,20 @@ export const getRsvpAnswerValue = (answers, question) => {
 
 // see sequenced(): leaving one event and opening another can overlap
 const rsvpEventTemplateSeq = sequenced();
+// see sequenced(): search and paging can overlap
+const rsvpEventReportSeq = sequenced();
 
 export const getRsvpEventTemplate = (eventId) => async (dispatch, getState) => {
   const { currentSummitState } = getState();
   const { currentSummit } = currentSummitState;
-  const { guardedDispatch } = rsvpEventTemplateSeq(dispatch);
+  const { isCurrent, guardedDispatch } = rsvpEventTemplateSeq(dispatch);
+  // a new event drops the previous event's late RSVPs
+  rsvpEventReportSeq(dispatch);
 
   guardedDispatch(startLoading());
 
   const accessToken = await getAccessTokenSafely();
+  if (!isCurrent()) return Promise.resolve();
   const params = {
     expand: "rsvp_template",
     access_token: accessToken
@@ -371,9 +376,6 @@ const buildRsvpEventReportParams = (term) => {
   return params;
 };
 
-// see sequenced(): search and paging can overlap
-const rsvpEventReportSeq = sequenced();
-
 export const getRsvpEventReport =
   (
     eventId,
@@ -384,11 +386,12 @@ export const getRsvpEventReport =
   async (dispatch, getState) => {
     const { currentSummitState } = getState();
     const { currentSummit } = currentSummitState;
-    const { guardedDispatch } = rsvpEventReportSeq(dispatch);
+    const { isCurrent, guardedDispatch } = rsvpEventReportSeq(dispatch);
 
     guardedDispatch(startLoading());
 
     const accessToken = await getAccessTokenSafely();
+    if (!isCurrent()) return Promise.resolve();
     const params = {
       ...buildRsvpEventReportParams(term),
       page,
@@ -427,17 +430,18 @@ export const exportRsvpEventReport =
       access_token: accessToken
     };
 
+    const fetchPage = (page) =>
+      getRequest(
+        null,
+        createAction(DUMMY_ACTION),
+        endpoint,
+        snackbarErrorHandler
+      )({ ...params, page })(dispatch);
+
     // the CSV endpoint has no answers, so build the file from the JSON pages
     return Promise.all(
       Array.from({ length: totalPages }, (_, i) =>
-        limit(() =>
-          getRequest(
-            null,
-            createAction(DUMMY_ACTION),
-            endpoint,
-            snackbarErrorHandler
-          )({ ...params, page: i + DEFAULT_CURRENT_PAGE })(dispatch)
-        )
+        limit(() => fetchPage(i + DEFAULT_CURRENT_PAGE))
       )
     )
       .then((pages) => {

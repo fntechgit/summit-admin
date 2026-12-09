@@ -37,6 +37,9 @@ const DEFAULT_STATE = {
   summitTZ: ""
 };
 
+const formatDate = (epoch, timezone) =>
+  epoch ? epochToMomentTimeZone(epoch, timezone).format(DATETIME_FORMAT) : "";
+
 const rsvpReportReducer = (state = DEFAULT_STATE, action) => {
   const { type, payload } = action;
 
@@ -56,17 +59,10 @@ const rsvpReportReducer = (state = DEFAULT_STATE, action) => {
         last_page: lastPage
       } = payload.response;
 
-      const formatDate = (epoch) =>
-        epoch
-          ? epochToMomentTimeZone(epoch, state.summitTZ)?.format(
-              DATETIME_FORMAT
-            )
-          : "";
-
       const events = payload.response.data.map((e) => ({
         ...e,
-        start_date: formatDate(e.start_date),
-        end_date: formatDate(e.end_date)
+        start_date: formatDate(e.start_date, state.summitTZ),
+        end_date: formatDate(e.end_date, state.summitTZ)
       }));
 
       return {

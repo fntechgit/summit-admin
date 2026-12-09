@@ -48,8 +48,9 @@ const RsvpEventReportPage = ({
   useEffect(() => {
     // set on unmount: a superseded template call still resolves
     let ignore = false;
-    getRsvpEventTemplate(eventId).then(() => {
-      if (!ignore) {
+    // result is undefined when the template call failed
+    getRsvpEventTemplate(eventId).then((result) => {
+      if (result && !ignore) {
         getRsvpEventReport(eventId, "", DEFAULT_CURRENT_PAGE, perPage);
       }
     });

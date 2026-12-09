@@ -226,6 +226,39 @@ describe("RSVP report actions", () => {
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 
+  it("drops the previous event's late RSVPs once a new event's template is requested", async () => {
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC, url) => () => (dispatch) => {
+        if (url.endsWith("/events/7/rsvps")) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { data: [{ id: "stale" }] } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { id: 8 } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getRsvpEventReport(7));
+    await flushPromises();
+
+    await store.dispatch(getRsvpEventTemplate(8));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    const types = store.getActions().map((a) => a.type);
+    expect(types).toContain(RECEIVE_RSVP_EVENT_TEMPLATE);
+    expect(types).not.toContain(RECEIVE_RSVP_EVENT_REPORT);
+  });
+
   it("exports every page of an event's RSVPs with one column per question and multi-choice ids as values", async () => {
     const pageOf = (data) => () => () =>
       Promise.resolve({ response: { data } });
