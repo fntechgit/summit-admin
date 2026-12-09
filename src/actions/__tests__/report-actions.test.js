@@ -17,10 +17,12 @@ import {
   getRsvpEventTemplate,
   getRsvpReport,
   getSingleTagReport,
+  getSingleTagReportTag,
   RECEIVE_RSVP_EVENT_REPORT,
   RECEIVE_RSVP_EVENT_TEMPLATE,
   RECEIVE_RSVP_REPORT,
-  RECEIVE_SINGLE_TAG_REPORT
+  RECEIVE_SINGLE_TAG_REPORT,
+  RECEIVE_SINGLE_TAG_REPORT_TAG
 } from "../report-actions";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -329,6 +331,45 @@ describe("report actions", () => {
 
     expect(getRequest).not.toHaveBeenCalled();
     expect(store.getActions()).toEqual([]);
+  });
+
+  it("drops the previous tag's late lookup", async () => {
+    const urls = [];
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC, url) => () => (dispatch) => {
+        urls.push(url);
+        if (urls.length === 1) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { tag: "AI" } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { tag: "ML" } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({});
+    const stalePromise = store.dispatch(getSingleTagReportTag(5));
+    expect(store.getActions()[0].type).toBe(START_LOADING);
+    await flushPromises();
+
+    await store.dispatch(getSingleTagReportTag(6));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(urls[1]).toBe("https://api.test/api/v1/tags/6");
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_SINGLE_TAG_REPORT_TAG
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response).toEqual({ tag: "ML" });
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 
   it("exports every page of the tag's events with speakers then the moderator", async () => {

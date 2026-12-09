@@ -45,9 +45,16 @@ const SingleTagReportPage = ({
 
   // the events filter needs the tag name, so load the tag first
   useEffect(() => {
-    getSingleTagReportTag(tagId).then(() =>
-      getSingleTagReport("", DEFAULT_CURRENT_PAGE, perPage, order, orderDir)
-    );
+    // set on unmount: a superseded tag call still resolves
+    let ignore = false;
+    getSingleTagReportTag(tagId).then(() => {
+      if (!ignore) {
+        getSingleTagReport("", DEFAULT_CURRENT_PAGE, perPage, order, orderDir);
+      }
+    });
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handlePageChange = (page) => {

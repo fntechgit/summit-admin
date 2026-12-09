@@ -466,8 +466,13 @@ export const getSingleTagSpeakerNames = ({ speakers = [], moderator }) =>
     .map((s) => `${s.first_name} ${s.last_name}`)
     .join(", ");
 
+// see sequenced(): leaving one tag and opening another can overlap
+const singleTagReportTagSeq = sequenced();
+
 export const getSingleTagReportTag = (tagId) => async (dispatch) => {
-  dispatch(startLoading());
+  const { guardedDispatch } = singleTagReportTagSeq(dispatch);
+
+  guardedDispatch(startLoading());
 
   const accessToken = await getAccessTokenSafely();
   const params = {
@@ -479,10 +484,10 @@ export const getSingleTagReportTag = (tagId) => async (dispatch) => {
     createAction(RECEIVE_SINGLE_TAG_REPORT_TAG),
     `${window.API_BASE_URL}/api/v1/tags/${tagId}`,
     snackbarErrorHandler
-  )(params)(dispatch)
+  )(params)(guardedDispatch)
     .catch(() => {})
     .finally(() => {
-      dispatch(stopLoading());
+      guardedDispatch(stopLoading());
     });
 };
 
