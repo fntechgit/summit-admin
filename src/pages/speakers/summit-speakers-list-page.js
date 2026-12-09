@@ -17,6 +17,7 @@ import T from "i18n-react/dist/i18n-react";
 import { Box, Button } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import MuiTable from "openstack-uicore-foundation/lib/components/mui/table";
+import TextLink from "openstack-uicore-foundation/lib/components/mui/text-link";
 import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-toolbar";
 import { getSpeakers, deleteSpeaker } from "../../actions/speaker-actions";
 import Member from "../../models/member";
@@ -40,9 +41,12 @@ const SummitSpeakerListPage = ({
   }, []);
 
   const memberObj = new Member(member);
+  const canEditSpeakers = memberObj.canEditSpeakers();
+
+  const getEditUrl = (speakerId) => `/app/speakers/${speakerId}`;
 
   const handleEdit = (speaker) => {
-    history.push(`/app/speakers/${speaker.id}`);
+    history.push(getEditUrl(speaker.id));
   };
 
   const handleDelete = (speakerId) => {
@@ -74,7 +78,20 @@ const SummitSpeakerListPage = ({
 
   const columns = [
     { columnKey: "id", header: T.translate("general.id"), sortable: true },
-    { columnKey: "name", header: T.translate("general.name"), sortable: true },
+    {
+      columnKey: "name",
+      header: T.translate("general.name"),
+      sortable: true,
+      render: (row) => (
+        <TextLink
+          href={getEditUrl(row.id)}
+          onNavigate={history.push}
+          disabled={!canEditSpeakers}
+        >
+          {row.name}
+        </TextLink>
+      )
+    },
     {
       columnKey: "email",
       header: T.translate("general.email"),
@@ -124,7 +141,7 @@ const SummitSpeakerListPage = ({
           onPerPageChange={handlePerPageChange}
           onSort={handleSort}
           onDelete={memberObj.canDeleteSpeakers() ? handleDelete : null}
-          onEdit={memberObj.canEditSpeakers() ? handleEdit : null}
+          onEdit={canEditSpeakers ? handleEdit : null}
           deleteDialogBody={(name) =>
             T.translate("speaker_list.delete_speaker_warning", { name })
           }
