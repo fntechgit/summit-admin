@@ -2207,6 +2207,30 @@
     "speaker_empty_bio_filter": "Show only speakers with empty bio",
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
+    "events_count": "Events ({count})",
+    "columns": {
+      "title": "Title",
+      "event_id": "Event Id",
+      "speakers": "Speakers",
+      "att_media": "Att. Media",
+      "date": "Date",
+      "time": "Time",
+      "activity": "Activity",
+      "room": "Room",
+      "venue": "Venue",
+      "capacity": "Capacity",
+      "speaker_count": "# Speakers",
+      "session_type": "Session Type",
+      "materials": "Presentation Materials",
+      "moderator": "Moderator",
+      "speaker": "Speaker {number}"
+    },
+    "filters": {
+      "tracks": "Tracks",
+      "all_tracks": "All tracks",
+      "rooms": "Rooms",
+      "all_rooms": "All rooms"
+    },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
       "select_fields": "Select data to display",

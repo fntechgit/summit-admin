@@ -18,10 +18,29 @@ import {
   startLoading,
   authErrorHandler,
   fetchResponseHandler,
-  fetchErrorHandler
+  fetchErrorHandler,
+  downloadFileByContent,
+  snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
-import { getAccessTokenSafely } from "../utils/methods";
-import { DUMMY_ACTION } from "../utils/constants";
+import pLimit from "p-limit";
+import T from "i18n-react/dist/i18n-react";
+import {
+  escapeFilterValue,
+  getAccessTokenSafely,
+  groupByDate,
+  isNumericString,
+  range,
+  sequenced,
+  toCSV
+} from "../utils/methods";
+import {
+  DEFAULT_CURRENT_PAGE,
+  DEFAULT_ORDER_DIR,
+  DUMMY_ACTION,
+  MAX_PER_PAGE,
+  TEN,
+  TWO
+} from "../utils/constants";
 
 export const REQUEST_REPORT = "REQUEST_REPORT";
 export const RECEIVE_REPORT = "RECEIVE_REPORT";
@@ -29,6 +48,8 @@ export const REQUEST_EXPORT_REPORT = "REQUEST_EXPORT_REPORT";
 export const RECEIVE_EXPORT_REPORT = "RECEIVE_EXPORT_REPORT";
 export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
+export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
+export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -166,6 +187,219 @@ export const exportReport =
     // cleanup, file already created
     dispatch(createAction(RESET_EXPORT_REPORT)({}));
   };
+
+// search for the presentation-based reports
+const buildPresentationSearchFilter = (term) => {
+  const escapedTerm = escapeFilterValue(term);
+  let searchString =
+    `title=@${escapedTerm},` +
+    `abstract=@${escapedTerm},` +
+    `speaker=@${escapedTerm},` +
+    `speaker_email=@${escapedTerm}`;
+  if (isNumericString(term)) searchString += `,id==${term}`;
+  return searchString;
+};
+
+// the BOM makes Excel read the file as UTF-8
+const downloadCSV = (filename, rows) =>
+  downloadFileByContent(
+    filename,
+    `\uFEFF${toCSV(rows)}`,
+    "text/csv;charset=utf-8"
+  );
+
+// name, title and company, email, phone: one line each, as the old report listed them
+export const getRoomManifestSpeaker = (speaker) =>
+  speaker
+    ? [
+        `${speaker.first_name} ${speaker.last_name}`,
+        [speaker.title, speaker.company].filter(Boolean).join(", "),
+        speaker.email,
+        speaker.phone_number
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
+
+const buildRoomManifestReportParams = (
+  term,
+  trackIds,
+  roomIds,
+  order,
+  orderDir
+) => {
+  const filter = ["published==1", "class_name==Presentation"];
+  const speakerFields = [
+    "first_name",
+    "last_name",
+    "title",
+    "company",
+    "email",
+    "phone_number"
+  ];
+  const params = {
+    expand: "type,location,location.venue,speakers,moderator,media_uploads",
+    relations:
+      "none,type.none,location.none,location.venue.none,speakers.none,moderator.none,media_uploads.none",
+    fields: [
+      "id,title,start_date,end_date,type.name",
+      "location.name,location.capacity,location.venue.name",
+      "media_uploads.id,media_uploads.filename,media_uploads.public_url",
+      ...speakerFields.map((f) => `speakers.${f}`),
+      ...speakerFields.map((f) => `moderator.${f}`)
+    ].join(",")
+  };
+
+  if (trackIds.length > 0) filter.push(`track_id==${trackIds.join("||")}`);
+  if (roomIds.length > 0) filter.push(`location_id==${roomIds.join("||")}`);
+  if (term) filter.push(buildPresentationSearchFilter(term));
+
+  params["filter[]"] = filter;
+
+  // within a title or room, sessions stay in time order
+  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+  params.order =
+    order === "start_date"
+      ? `${sign}start_date`
+      : `${sign}${order},+start_date`;
+
+  return params;
+};
+
+// see sequenced(): search, sort and filters can overlap
+const roomManifestReportSeq = sequenced();
+
+export const getRoomManifestReport =
+  (
+    term = "",
+    trackIds = [],
+    roomIds = [],
+    order = "start_date",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { isCurrent, guardedDispatch } = roomManifestReportSeq(dispatch);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+    const limit = pLimit(TEN);
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_ROOM_MANIFEST_REPORT)({
+        term,
+        trackIds,
+        roomIds,
+        order,
+        orderDir,
+        summitTZ: currentSummit.time_zone_id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildRoomManifestReportParams(
+        term,
+        trackIds,
+        roomIds,
+        order,
+        orderDir
+      ),
+      per_page: MAX_PER_PAGE,
+      access_token: accessToken
+    };
+    const fetchPage = (page) =>
+      getRequest(
+        null,
+        createAction(DUMMY_ACTION),
+        endpoint,
+        snackbarErrorHandler
+      )({ ...params, page })(guardedDispatch);
+
+    // the report has no paging: load page 1, then the rest in parallel
+    return fetchPage(DEFAULT_CURRENT_PAGE)
+      .then(({ response }) => {
+        // range() includes its stop: [2..last_page]
+        const restPages = range(TWO, response.last_page, 1);
+
+        // a superseded call's queued pages must not fire
+        return Promise.all(
+          restPages.map((p) =>
+            limit(() =>
+              isCurrent()
+                ? fetchPage(p)
+                : Promise.resolve({ response: { data: [] } })
+            )
+          )
+        ).then((rest) => {
+          const data = rest.reduce(
+            (acc, r) => acc.concat(r.response.data),
+            response.data
+          );
+          guardedDispatch(
+            createAction(RECEIVE_ROOM_MANIFEST_REPORT)({
+              response: { ...response, data }
+            })
+          );
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// the page already holds every row, so build the file from state
+export const exportRoomManifestReport = () => (dispatch, getState) => {
+  const { currentSummitState, roomManifestReportState } = getState();
+  const { currentSummit } = currentSummitState;
+  const { events, speakerTotal } = roomManifestReportState;
+
+  if (events.length === 0) return;
+
+  const speakerHeaders = Array.from({ length: speakerTotal }, (_, i) =>
+    T.translate("reports.columns.speaker", { number: i + 1 })
+  );
+  const header = [
+    T.translate("reports.columns.date"),
+    T.translate("reports.columns.event_id"),
+    T.translate("reports.columns.time"),
+    T.translate("reports.columns.activity"),
+    T.translate("reports.columns.room"),
+    T.translate("reports.columns.venue"),
+    T.translate("reports.columns.capacity"),
+    T.translate("reports.columns.speaker_count"),
+    T.translate("reports.columns.session_type"),
+    T.translate("reports.columns.materials"),
+    T.translate("reports.columns.moderator"),
+    ...speakerHeaders
+  ];
+  // same day order as the page
+  const rows = Object.values(groupByDate(events, "day", "start_date"))
+    .flat()
+    .map((e) => [
+      e.day,
+      e.id,
+      e.time,
+      e.title,
+      e.location?.name,
+      e.location?.venue?.name,
+      e.location?.capacity,
+      e.speakers?.length ?? 0,
+      e.type?.name,
+      (e.media_uploads ?? [])
+        .map((m) => m.public_url)
+        .filter(Boolean)
+        .join(", "),
+      getRoomManifestSpeaker(e.moderator),
+      ...speakerHeaders.map((_, i) => getRoomManifestSpeaker(e.speakers?.[i]))
+    ]);
+
+  downloadCSV(`${currentSummit.id}-room-manifest-report.csv`, [
+    header,
+    ...rows
+  ]);
+};
 
 export const flattenData = (data) => {
   const flatData = [];
