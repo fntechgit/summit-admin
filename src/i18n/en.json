@@ -2208,7 +2208,7 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "details": "Details",
-    "activities": "activities",
+    "activities_count": "{count} activities",
     "rsvp_event_title": "Event {id}",
     "rsvps_count": "RSVPs ({count})",
     "tag_title": "Tag {id}",

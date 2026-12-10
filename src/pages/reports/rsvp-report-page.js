@@ -122,7 +122,7 @@ const RsvpReportPage = ({
         </Button>
       </GridToolbar>
       <Box sx={{ mb: 2 }}>
-        {totalCount} {T.translate("reports.activities")}
+        {T.translate("reports.activities_count", { count: totalCount })}
       </Box>
       <MuiTable
         columns={tableColumns}

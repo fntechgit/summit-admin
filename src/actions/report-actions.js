@@ -31,6 +31,7 @@ import {
   groupByDate,
   isNumericString,
   joinCVSChunksAndNormalizeHeaders,
+  range,
   sequenced,
   toCSV
 } from "../utils/methods";
@@ -41,7 +42,8 @@ import {
   DUMMY_ACTION,
   EXPORT_PAGE_SIZE_200,
   MAX_PER_PAGE,
-  TEN
+  TEN,
+  TWO
 } from "../utils/constants";
 
 export const REQUEST_REPORT = "REQUEST_REPORT";
@@ -225,7 +227,8 @@ const buildRsvpReportParams = (term, order, orderDir) => {
   params["filter[]"] = filter;
 
   if (order != null && orderDir != null) {
-    params.order = `${orderDir === DEFAULT_ORDER_DIR ? "+" : "-"}${order}`;
+    const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+    params.order = `${sign}${order}`;
   }
 
   return params;
@@ -410,51 +413,66 @@ export const getRsvpEventReport =
       });
   };
 
+// shared by the JSON-built exports: every page's rows, in page order
+const fetchAllPages = (dispatch, endpoint, params, totalCount) => {
+  const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
+  const limit = pLimit(TEN);
+  const pageRequests = Array.from({ length: totalPages }, (_, i) =>
+    limit(() =>
+      getRequest(
+        null,
+        createAction(DUMMY_ACTION),
+        endpoint,
+        snackbarErrorHandler
+      )({
+        ...params,
+        per_page: EXPORT_PAGE_SIZE_200,
+        page: i + DEFAULT_CURRENT_PAGE
+      })(dispatch)
+    )
+  );
+
+  return Promise.all(pageRequests).then((pages) =>
+    pages.flatMap(({ response }) => response.data)
+  );
+};
+
+// the BOM makes Excel read the file as UTF-8
+const downloadCSV = (filename, rows) =>
+  downloadFileByContent(
+    filename,
+    `\uFEFF${toCSV(rows)}`,
+    "text/csv;charset=utf-8"
+  );
+
 export const exportRsvpEventReport =
   (eventId, term) => async (dispatch, getState) => {
     const { currentSummitState, rsvpEventReportState } = getState();
     const { currentSummit } = currentSummitState;
     const { totalCount, questions } = rsvpEventReportState;
-    const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
     const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events/${eventId}/rsvps`;
-    const limit = pLimit(TEN);
 
     dispatch(startLoading());
 
     const accessToken = await getAccessTokenSafely();
     const params = {
       ...buildRsvpEventReportParams(term),
-      per_page: EXPORT_PAGE_SIZE_200,
       access_token: accessToken
     };
 
     // the CSV endpoint has no answers, so build the file from the JSON pages
-    return Promise.all(
-      Array.from({ length: totalPages }, (_, i) =>
-        limit(() =>
-          getRequest(
-            null,
-            createAction(DUMMY_ACTION),
-            endpoint,
-            snackbarErrorHandler
-          )({ ...params, page: i + DEFAULT_CURRENT_PAGE })(dispatch)
-        )
-      )
-    )
-      .then((pages) => {
-        const rsvps = pages.flatMap(({ response }) => response.data);
+    return fetchAllPages(dispatch, endpoint, params, totalCount)
+      .then((rsvps) => {
         if (rsvps.length > 0) {
           const header = ["#", ...questions.map((q) => q.label)];
           const rows = rsvps.map((rsvp, idx) => [
             idx + 1,
             ...questions.map((q) => getRsvpAnswerValue(rsvp.answers, q))
           ]);
-          // the BOM makes Excel read the file as UTF-8
-          downloadFileByContent(
-            `${currentSummit.id}-rsvp-report-${eventId}.csv`,
-            `\uFEFF${toCSV([header, ...rows])}`,
-            "text/csv;charset=utf-8"
-          );
+          downloadCSV(`${currentSummit.id}-rsvp-report-${eventId}.csv`, [
+            header,
+            ...rows
+          ]);
         }
       })
       .catch(() => {})
@@ -515,7 +533,8 @@ const buildSingleTagReportParams = (tag, term, order, orderDir) => {
   params["filter[]"] = filter;
 
   if (order != null && orderDir != null) {
-    params.order = `${orderDir === DEFAULT_ORDER_DIR ? "+" : "-"}${order}`;
+    const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+    params.order = `${sign}${order}`;
   }
 
   return params;
@@ -570,34 +589,19 @@ export const exportSingleTagReport =
     const { currentSummitState, singleTagReportState } = getState();
     const { currentSummit } = currentSummitState;
     const { tag, totalCount } = singleTagReportState;
-    const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
     const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
-    const limit = pLimit(TEN);
 
     dispatch(startLoading());
 
     const accessToken = await getAccessTokenSafely();
     const params = {
       ...buildSingleTagReportParams(tag, term, order, orderDir),
-      per_page: EXPORT_PAGE_SIZE_200,
       access_token: accessToken
     };
 
     // the events CSV joins speakers with "|" and has no moderator, so build the file from the JSON pages
-    return Promise.all(
-      Array.from({ length: totalPages }, (_, i) =>
-        limit(() =>
-          getRequest(
-            null,
-            createAction(DUMMY_ACTION),
-            endpoint,
-            snackbarErrorHandler
-          )({ ...params, page: i + DEFAULT_CURRENT_PAGE })(dispatch)
-        )
-      )
-    )
-      .then((pages) => {
-        const events = pages.flatMap(({ response }) => response.data);
+    return fetchAllPages(dispatch, endpoint, params, totalCount)
+      .then((events) => {
         if (events.length > 0) {
           const header = [
             T.translate("reports.columns.event_id"),
@@ -611,12 +615,10 @@ export const exportSingleTagReport =
             getSingleTagSpeakerNames(e),
             e.attending_media
           ]);
-          // the BOM makes Excel read the file as UTF-8
-          downloadFileByContent(
-            `${currentSummit.id}-tag-report-${tagId}.csv`,
-            `\uFEFF${toCSV([header, ...rows])}`,
-            "text/csv;charset=utf-8"
-          );
+          downloadCSV(`${currentSummit.id}-tag-report-${tagId}.csv`, [
+            header,
+            ...rows
+          ]);
         }
       })
       .catch(() => {})
@@ -736,10 +738,8 @@ export const getRoomManifestReport =
     // the report has no paging: load page 1, then the rest in parallel
     return fetchPage(DEFAULT_CURRENT_PAGE)
       .then(({ response }) => {
-        const restPages = Array.from(
-          { length: response.last_page },
-          (_, i) => i + DEFAULT_CURRENT_PAGE
-        ).slice(DEFAULT_CURRENT_PAGE);
+        // range() includes its stop: [2..last_page]
+        const restPages = range(TWO, response.last_page, 1);
 
         // a superseded call's queued pages must not fire
         return Promise.all(
@@ -814,12 +814,10 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
       ...speakerHeaders.map((_, i) => getRoomManifestSpeaker(e.speakers?.[i]))
     ]);
 
-  // the BOM makes Excel read the file as UTF-8
-  downloadFileByContent(
-    `${currentSummit.id}-room-manifest-report.csv`,
-    `\uFEFF${toCSV([header, ...rows])}`,
-    "text/csv;charset=utf-8"
-  );
+  downloadCSV(`${currentSummit.id}-room-manifest-report.csv`, [
+    header,
+    ...rows
+  ]);
 };
 
 export const flattenData = (data) => {

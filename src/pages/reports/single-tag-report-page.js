@@ -93,7 +93,7 @@ const SingleTagReportPage = ({
     {
       columnKey: "speakers",
       header: T.translate("reports.columns.speakers"),
-      render: (row) => getSingleTagSpeakerNames(row)
+      render: getSingleTagSpeakerNames
     },
     {
       columnKey: "attending_media",

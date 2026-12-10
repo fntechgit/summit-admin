@@ -62,6 +62,7 @@ const RoomManifestReportPage = ({
 
   // the dropdown's "all" option means no filter
   const toIds = (value) => (value.includes(ALL) ? [] : value);
+  const toValue = (ids) => (ids.length > 0 ? ids : [ALL]);
 
   const handleTracksChange = (ev) => {
     getRoomManifestReport(
@@ -178,7 +179,7 @@ const RoomManifestReportPage = ({
             name="tracks"
             label={T.translate("reports.filters.tracks")}
             allLabel={T.translate("reports.filters.all_tracks")}
-            value={trackIds.length > 0 ? trackIds : [ALL]}
+            value={toValue(trackIds)}
             options={currentSummit.tracks}
             onChange={handleTracksChange}
           />
@@ -188,7 +189,7 @@ const RoomManifestReportPage = ({
             name="rooms"
             label={T.translate("reports.filters.rooms")}
             allLabel={T.translate("reports.filters.all_rooms")}
-            value={roomIds.length > 0 ? roomIds : [ALL]}
+            value={toValue(roomIds)}
             options={rooms}
             onChange={handleRoomsChange}
           />
