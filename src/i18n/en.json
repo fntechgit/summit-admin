@@ -2223,7 +2223,12 @@
       "session_type": "Session Type",
       "materials": "Presentation Materials",
       "moderator": "Moderator",
-      "speaker": "Speaker {number}"
+      "speaker": "Speaker {number}",
+      "date_time": "Date / Time",
+      "tags": "Tags",
+      "event": "Event",
+      "youtube_id": "YouTube Id",
+      "external_url": "External Url"
     },
     "filters": {
       "tracks": "Tracks",
