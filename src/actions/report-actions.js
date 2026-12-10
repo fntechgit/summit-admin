@@ -36,7 +36,9 @@ import {
 import {
   DEFAULT_CURRENT_PAGE,
   DEFAULT_ORDER_DIR,
+  DEFAULT_PER_PAGE,
   DUMMY_ACTION,
+  EXPORT_PAGE_SIZE_200,
   MAX_PER_PAGE,
   TEN,
   TWO
@@ -48,6 +50,10 @@ export const REQUEST_EXPORT_REPORT = "REQUEST_EXPORT_REPORT";
 export const RECEIVE_EXPORT_REPORT = "RECEIVE_EXPORT_REPORT";
 export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
+export const REQUEST_SINGLE_TAG_REPORT_TAG = "REQUEST_SINGLE_TAG_REPORT_TAG";
+export const RECEIVE_SINGLE_TAG_REPORT_TAG = "RECEIVE_SINGLE_TAG_REPORT_TAG";
+export const REQUEST_SINGLE_TAG_REPORT = "REQUEST_SINGLE_TAG_REPORT";
+export const RECEIVE_SINGLE_TAG_REPORT = "RECEIVE_SINGLE_TAG_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
 
@@ -200,6 +206,30 @@ const buildPresentationSearchFilter = (term) => {
   return searchString;
 };
 
+// shared by the JSON-built exports: every page's rows, in page order
+const fetchAllPages = (dispatch, endpoint, params, totalCount) => {
+  const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
+  const limit = pLimit(TEN);
+  const pageRequests = Array.from({ length: totalPages }, (_, i) =>
+    limit(() =>
+      getRequest(
+        null,
+        createAction(DUMMY_ACTION),
+        endpoint,
+        snackbarErrorHandler
+      )({
+        ...params,
+        per_page: EXPORT_PAGE_SIZE_200,
+        page: i + DEFAULT_CURRENT_PAGE
+      })(dispatch)
+    )
+  );
+
+  return Promise.all(pageRequests).then((pages) =>
+    pages.flatMap(({ response }) => response.data)
+  );
+};
+
 // the BOM makes Excel read the file as UTF-8
 const downloadCSV = (filename, rows) =>
   downloadFileByContent(
@@ -207,6 +237,152 @@ const downloadCSV = (filename, rows) =>
     `\uFEFF${toCSV(rows)}`,
     "text/csv;charset=utf-8"
   );
+
+// speakers then the moderator, as the old report listed them
+export const getSingleTagSpeakerNames = ({ speakers = [], moderator }) =>
+  [...speakers, moderator]
+    .filter(Boolean)
+    .map((s) => `${s.first_name} ${s.last_name}`)
+    .join(", ");
+
+// see sequenced(): leaving one tag and opening another can overlap
+const singleTagReportTagSeq = sequenced();
+
+export const getSingleTagReportTag = (tagId) => async (dispatch) => {
+  const { guardedDispatch } = singleTagReportTagSeq(dispatch);
+
+  guardedDispatch(startLoading());
+
+  const accessToken = await getAccessTokenSafely();
+  const params = {
+    access_token: accessToken
+  };
+
+  return getRequest(
+    createAction(REQUEST_SINGLE_TAG_REPORT_TAG),
+    createAction(RECEIVE_SINGLE_TAG_REPORT_TAG),
+    `${window.API_BASE_URL}/api/v1/tags/${tagId}`,
+    snackbarErrorHandler
+  )(params)(guardedDispatch)
+    .catch(() => {})
+    .finally(() => {
+      guardedDispatch(stopLoading());
+    });
+};
+
+// shared by the single tag report list and its CSV export
+const buildSingleTagReportParams = (tag, term, order, orderDir) => {
+  // summit-api filters events by tag name, not id
+  const filter = [
+    `tags==${escapeFilterValue(tag)}`,
+    "published==1",
+    "class_name==Presentation"
+  ];
+  const params = {
+    expand: "speakers,moderator",
+    relations: "none,speakers.none,moderator.none",
+    fields:
+      "id,title,attending_media,speakers.first_name,speakers.last_name,moderator.first_name,moderator.last_name"
+  };
+
+  if (term) filter.push(buildPresentationSearchFilter(term));
+
+  params["filter[]"] = filter;
+
+  if (order != null && orderDir != null) {
+    const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+    params.order = `${sign}${order}`;
+  }
+
+  return params;
+};
+
+// see sequenced(): search, sort and paging can overlap
+const singleTagReportSeq = sequenced();
+
+export const getSingleTagReport =
+  (
+    term = "",
+    page = DEFAULT_CURRENT_PAGE,
+    perPage = DEFAULT_PER_PAGE,
+    order = "id",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState, singleTagReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { tag } = singleTagReportState;
+
+    // the tag lookup failed, so there is no name to filter by
+    if (!tag) return Promise.resolve();
+
+    const { guardedDispatch } = singleTagReportSeq(dispatch);
+
+    guardedDispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildSingleTagReportParams(tag, term, order, orderDir),
+      page,
+      per_page: perPage,
+      access_token: accessToken
+    };
+
+    return getRequest(
+      createAction(REQUEST_SINGLE_TAG_REPORT),
+      createAction(RECEIVE_SINGLE_TAG_REPORT),
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`,
+      snackbarErrorHandler,
+      { term, order, orderDir, perPage }
+    )(params)(guardedDispatch)
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+export const exportSingleTagReport =
+  (tagId, term, order, orderDir) => async (dispatch, getState) => {
+    const { currentSummitState, singleTagReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { tag, totalCount } = singleTagReportState;
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+
+    dispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildSingleTagReportParams(tag, term, order, orderDir),
+      access_token: accessToken
+    };
+
+    // the events CSV joins speakers with "|" and has no moderator, so build the file from the JSON pages
+    return fetchAllPages(dispatch, endpoint, params, totalCount)
+      .then((events) => {
+        if (events.length > 0) {
+          const header = [
+            T.translate("reports.columns.event_id"),
+            T.translate("reports.columns.title"),
+            T.translate("reports.columns.speakers"),
+            T.translate("reports.columns.att_media")
+          ];
+          const rows = events.map((e) => [
+            e.id,
+            e.title,
+            getSingleTagSpeakerNames(e),
+            e.attending_media
+          ]);
+          downloadCSV(`${currentSummit.id}-tag-report-${tagId}.csv`, [
+            header,
+            ...rows
+          ]);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        dispatch(stopLoading());
+      });
+  };
 
 // name, title and company, email, phone: one line each, as the old report listed them
 export const getRoomManifestSpeaker = (speaker) =>

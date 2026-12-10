@@ -17,6 +17,7 @@ import T from "i18n-react/dist/i18n-react";
 import { Breadcrumb } from "react-breadcrumbs";
 import Restrict from "../routes/restrict";
 import ReportListPage from "../pages/reports/report-list-page";
+import SingleTagReportPage from "../pages/reports/single-tag-report-page";
 import RoomManifestReportPage from "../pages/reports/room-manifest-report-page";
 import NoMatchPage from "../pages/no-match-page";
 import {
@@ -28,7 +29,6 @@ import {
   RoomReport,
   RsvpEventReport,
   RsvpReport,
-  SingleTagReport,
   SmartPresentationReport,
   SmartSpeakerReport,
   TagReport
@@ -135,7 +135,7 @@ const ReportsLayout = ({ match }) => (
                 strict
                 exact
                 path={`${props.match.url}/:tag_id(\\d+)`}
-                component={SingleTagReport}
+                component={SingleTagReportPage}
               />
             </Switch>
           </div>
