@@ -201,7 +201,8 @@ const config = {
     "sponsorReportsPurchaseDetailsByItemState",
     "sponsorReportsSponsorAssetState",
     "sponsorReportsDrilldownState",
-    "sponsorReportsUnpaidChargesState"
+    "sponsorReportsUnpaidChargesState",
+    "presentationVideoReportState"
   ]
 };
 
