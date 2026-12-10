@@ -93,6 +93,26 @@ describe("report actions", () => {
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 
+  it("clears the rows when the room manifest fails to load", async () => {
+    getRequest.mockImplementation(
+      () => () => () => Promise.reject(new Error("500"))
+    );
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+
+    await store.dispatch(getRoomManifestReport("ann"));
+
+    const actions = store.getActions();
+    expect(actions.slice(-2)).toEqual([
+      {
+        type: RECEIVE_ROOM_MANIFEST_REPORT,
+        payload: { response: { total: 0, data: [] } }
+      },
+      expect.objectContaining({ type: STOP_LOADING })
+    ]);
+  });
+
   it("exports the loaded room manifest with a column per speaker of the largest session", () => {
     const toCSVSpy = jest.spyOn(methods, "toCSV");
     const event = {

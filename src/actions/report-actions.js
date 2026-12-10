@@ -343,7 +343,14 @@ export const getRoomManifestReport =
           );
         });
       })
-      .catch(() => {})
+      .catch(() => {
+        // a failed load shows no rows, not the previous search's
+        guardedDispatch(
+          createAction(RECEIVE_ROOM_MANIFEST_REPORT)({
+            response: { total: 0, data: [] }
+          })
+        );
+      })
       .finally(() => {
         guardedDispatch(stopLoading());
       });

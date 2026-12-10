@@ -48,6 +48,9 @@ const roomManifestReportReducer = (state = DEFAULT_STATE, action) => {
       return { ...state, term, trackIds, roomIds, order, orderDir, summitTZ };
     }
     case RECEIVE_ROOM_MANIFEST_REPORT: {
+      // stale: no REQUEST since a summit switch or logout
+      if (!state.summitTZ) return state;
+
       const { total, data } = payload.response;
 
       const events = data.map((e) => {

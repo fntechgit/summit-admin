@@ -192,6 +192,7 @@ const config = {
   storage,
   blacklist: [
     "dropboxSyncState",
+    "roomManifestReportState",
     "sponsorReportsPurchaseDetailsState",
     "sponsorReportsPurchaseDetailsLinesState",
     "sponsorReportsPurchaseDetailsByItemState",

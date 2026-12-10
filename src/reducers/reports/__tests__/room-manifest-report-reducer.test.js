@@ -49,4 +49,18 @@ describe("roomManifestReportReducer", () => {
 
     expect(state.speakerTotal).toBe(1);
   });
+
+  it("ignores a response that arrives after a summit switch or logout", () => {
+    const state = roomManifestReportReducer(undefined, {
+      type: RECEIVE_ROOM_MANIFEST_REPORT,
+      payload: {
+        response: {
+          total: 1,
+          data: [{ id: 1, start_date: 1791903600, end_date: 1791907200 }]
+        }
+      }
+    });
+
+    expect(state.events).toEqual([]);
+  });
 });
