@@ -2208,6 +2208,7 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
+    "feedback_count": "of {count} feedbacks",
     "columns": {
       "title": "Title",
       "event_id": "Event Id",
@@ -2228,7 +2229,11 @@
       "tags": "Tags",
       "event": "Event",
       "youtube_id": "YouTube Id",
-      "external_url": "External Url"
+      "external_url": "External Url",
+      "rate": "Rate",
+      "presentation": "Presentation",
+      "critic": "Critic",
+      "note": "Note"
     },
     "filters": {
       "tracks": "Tracks",
@@ -2238,6 +2243,7 @@
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
+      "search_feedback": "Search by Presentation, Speaker or Critic",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
       "selection_plan": "Filter by Selection Plan"

@@ -54,6 +54,8 @@ export const REQUEST_PRESENTATION_VIDEO_REPORT =
   "REQUEST_PRESENTATION_VIDEO_REPORT";
 export const RECEIVE_PRESENTATION_VIDEO_REPORT =
   "RECEIVE_PRESENTATION_VIDEO_REPORT";
+export const REQUEST_FEEDBACK_GROUP_REPORT = "REQUEST_FEEDBACK_GROUP_REPORT";
+export const RECEIVE_FEEDBACK_GROUP_REPORT = "RECEIVE_FEEDBACK_GROUP_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -522,6 +524,118 @@ export const exportPresentationVideoReport = () => (dispatch, getState) => {
 
   downloadCSV(`${currentSummit.id}-video-output-report.csv`, [header, ...rows]);
 };
+
+// the events filter that picks each group's events
+const FEEDBACK_GROUP_EVENT_FILTERS = {
+  presentation: "id",
+  track: "track_id",
+  // summit-api also matches events the speaker moderates
+  speaker: "speaker_id"
+};
+
+// see sequenced(): leaving and reopening the page can overlap
+const feedbackGroupReportSeq = sequenced();
+
+// summit-api only lists feedback per event, so load the group's events first
+export const getFeedbackGroupReport =
+  (group, groupId) => async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { isCurrent, guardedDispatch } = feedbackGroupReportSeq(dispatch);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+    const limit = pLimit(TEN);
+
+    guardedDispatch(startLoading());
+    guardedDispatch(createAction(REQUEST_FEEDBACK_GROUP_REPORT)({}));
+
+    const accessToken = await getAccessTokenSafely();
+    const eventParams = {
+      // the feedback route only serves published events
+      "filter[]": [
+        "published==1",
+        `${FEEDBACK_GROUP_EVENT_FILTERS[group]}==${groupId}`
+      ],
+      expand: "speakers,moderator",
+      relations: "none,speakers.none,moderator.none",
+      fields: [
+        "id,title",
+        "speakers.first_name,speakers.last_name",
+        "moderator.first_name,moderator.last_name"
+      ].join(","),
+      access_token: accessToken
+    };
+    const feedbackParams = { expand: "owner", access_token: accessToken };
+
+    return fetchAllRows(endpoint, eventParams, guardedDispatch, isCurrent)
+      .then(({ data: events }) =>
+        Promise.all(
+          events.map((event) =>
+            limit(() =>
+              isCurrent()
+                ? fetchAllRows(
+                    `${endpoint}/${event.id}/feedback`,
+                    feedbackParams,
+                    guardedDispatch,
+                    isCurrent
+                  ).then(({ data }) => data.map((f) => ({ ...f, event })))
+                : Promise.resolve([])
+            )
+          )
+        )
+      )
+      .then((feedback) => {
+        guardedDispatch(
+          createAction(RECEIVE_FEEDBACK_GROUP_REPORT)({
+            feedback: feedback.flat()
+          })
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// every row is loaded, so search and sort run here, for the page and the export
+export const getFeedbackGroupRows = (feedback, term, orderDir) => {
+  const search = term.toLowerCase();
+  const sign = orderDir === DEFAULT_ORDER_DIR ? 1 : -1;
+
+  return feedback
+    .filter((f) =>
+      [f.presentation, f.speakers, f.critic].some((text) =>
+        text.toLowerCase().includes(search)
+      )
+    )
+    .sort((a, b) => sign * (a.rate - b.rate));
+};
+
+// the page already holds every row, so build the file from state
+export const exportFeedbackGroupReport =
+  (group, groupId, term, orderDir) => (dispatch, getState) => {
+    const { currentSummitState, feedbackGroupReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const rows = getFeedbackGroupRows(
+      feedbackGroupReportState.feedback,
+      term,
+      orderDir
+    );
+
+    if (rows.length === 0) return;
+
+    const header = [
+      T.translate("reports.columns.rate"),
+      T.translate("reports.columns.presentation"),
+      T.translate("reports.columns.speakers"),
+      T.translate("reports.columns.critic"),
+      T.translate("reports.columns.note")
+    ];
+
+    downloadCSV(`${currentSummit.id}-${group}-${groupId}-feedback-report.csv`, [
+      header,
+      ...rows.map((f) => [f.rate, f.presentation, f.speakers, f.critic, f.note])
+    ]);
+  };
 
 export const flattenData = (data) => {
   const flatData = [];

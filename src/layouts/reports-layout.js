@@ -19,10 +19,10 @@ import Restrict from "../routes/restrict";
 import ReportListPage from "../pages/reports/report-list-page";
 import RoomManifestReportPage from "../pages/reports/room-manifest-report-page";
 import PresentationVideoReportPage from "../pages/reports/presentation-video-report-page";
+import FeedbackGroupReportPage from "../pages/reports/feedback-group-report-page";
 import NoMatchPage from "../pages/no-match-page";
 import {
   AttendeeReport,
-  FeedbackGroupReport,
   FeedbackReport,
   MetricsReport,
   RoomReport,
@@ -108,7 +108,7 @@ const ReportsLayout = ({ match }) => (
                 strict
                 exact
                 path={`${props.match.url}/:group(track|speaker|presentation)/:group_id(\\d+)`}
-                component={FeedbackGroupReport}
+                component={FeedbackGroupReportPage}
               />
             </Switch>
           </div>

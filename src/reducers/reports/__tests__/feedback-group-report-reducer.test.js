@@ -1,0 +1,72 @@
+import feedbackGroupReportReducer from "../feedback-group-report-reducer";
+import {
+  RECEIVE_FEEDBACK_GROUP_REPORT,
+  REQUEST_FEEDBACK_GROUP_REPORT
+} from "../../../actions/report-actions";
+
+const receive = (state, feedback) =>
+  feedbackGroupReportReducer(state, {
+    type: RECEIVE_FEEDBACK_GROUP_REPORT,
+    payload: { feedback }
+  });
+
+describe("feedbackGroupReportReducer", () => {
+  it("names the critic and lists the speakers with the moderator last", () => {
+    const state = receive(undefined, [
+      {
+        id: 7,
+        rate: 4,
+        note: "Great",
+        owner: { first_name: "Bob", last_name: "Ray" },
+        event: {
+          id: 10,
+          title: "Keynote",
+          speakers: [
+            { first_name: "Ann", last_name: "Lee" },
+            { first_name: "Joe", last_name: "Doe" }
+          ],
+          moderator: { first_name: "Cy", last_name: "Fox" }
+        }
+      },
+      {
+        id: 8,
+        rate: 2,
+        note: null,
+        owner: null,
+        event: { id: 11, title: "Demo" }
+      }
+    ]);
+
+    expect(state.feedback).toEqual([
+      {
+        id: 7,
+        rate: 4,
+        note: "Great",
+        presentation: "Keynote",
+        speakers: "Ann Lee, Joe Doe, Cy Fox",
+        critic: "Bob Ray"
+      },
+      {
+        id: 8,
+        rate: 2,
+        note: null,
+        presentation: "Demo",
+        speakers: "",
+        critic: ""
+      }
+    ]);
+  });
+
+  it("clears the previous group's rows when a new group loads", () => {
+    const loaded = receive(undefined, [
+      { id: 7, rate: 4, owner: null, event: { id: 10, title: "Keynote" } }
+    ]);
+
+    const state = feedbackGroupReportReducer(loaded, {
+      type: REQUEST_FEEDBACK_GROUP_REPORT,
+      payload: {}
+    });
+
+    expect(state.feedback).toEqual([]);
+  });
+});
