@@ -63,6 +63,7 @@ import tagGroupListReducer from "./reducers/tags/tag-group-list-reducer";
 import tagGroupReducer from "./reducers/tags/tag-group-reducer";
 import reportReducer from "./reducers/reports/report-reducer";
 import roomManifestReportReducer from "./reducers/reports/room-manifest-report-reducer";
+import presentationVideoReportReducer from "./reducers/reports/presentation-video-report-reducer";
 import roomBookingReducer from "./reducers/room_bookings/room-booking-reducer";
 import roomBookingListReducer from "./reducers/room_bookings/room-booking-list-reducer";
 import roomBookingAttributeTypeReducer from "./reducers/room_bookings/room-booking-attribute-type-reducer";
@@ -256,6 +257,7 @@ const reducers = persistCombineReducers(config, {
   currentTagGroupState: tagGroupReducer,
   currentReportState: reportReducer,
   roomManifestReportState: roomManifestReportReducer,
+  presentationVideoReportState: presentationVideoReportReducer,
   currentRoomBookingState: roomBookingReducer,
   currentRoomBookingListState: roomBookingListReducer,
   currentRoomBookingAttributeTypeState: roomBookingAttributeTypeReducer,

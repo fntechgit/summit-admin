@@ -9,9 +9,13 @@ import {
 } from "openstack-uicore-foundation/lib/utils/actions";
 import * as methods from "../../utils/methods";
 import {
+  exportPresentationVideoReport,
   exportRoomManifestReport,
+  getPresentationVideoReport,
   getRoomManifestReport,
+  RECEIVE_PRESENTATION_VIDEO_REPORT,
   RECEIVE_ROOM_MANIFEST_REPORT,
+  REQUEST_PRESENTATION_VIDEO_REPORT,
   REQUEST_ROOM_MANIFEST_REPORT
 } from "../report-actions";
 
@@ -188,6 +192,107 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-room-manifest-report.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("loads presentations with their videos and tags, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const sentParams = [];
+    let releaseStale;
+    getRequest.mockImplementation(() => (params) => () => {
+      sentParams.push(params);
+      if (sentParams.length === 1) {
+        return new Promise((resolve) => {
+          releaseStale = () =>
+            resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
+        });
+      }
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: "fresh" }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    const stalePromise = store.dispatch(getPresentationVideoReport());
+    expect(store.getActions().map((a) => a.type)).toEqual([
+      START_LOADING,
+      REQUEST_PRESENTATION_VIDEO_REPORT
+    ]);
+    await flushPromises();
+
+    await store.dispatch(
+      getPresentationVideoReport("ann", [3], [7, 8], "id", -1)
+    );
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sentParams[1]).toMatchObject({
+      "filter[]": [
+        "class_name==Presentation",
+        "track_id==3",
+        "location_id==7||8",
+        "title=@ann,abstract=@ann,speaker=@ann,speaker_email=@ann"
+      ],
+      expand: "location,location.venue,tags,videos",
+      order: "-id"
+    });
+    expect(sentParams[0].order).toBe("+start_date");
+    const receives = store
+      .getActions()
+      .filter((a) => a.type === RECEIVE_PRESENTATION_VIDEO_REPORT);
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
+  });
+
+  it("exports the loaded presentations with their first video", () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      presentationVideoReportState: {
+        events: [
+          {
+            id: 5,
+            title: "Keynote",
+            time: "Tue, Oct 13 2026 10:00 am - 11:00 am",
+            tagNames: "ai, cloud",
+            location: { name: "Room A", venue: { name: "Hall" } },
+            youtubeId: "abc",
+            externalUrl: "https://v/abc"
+          }
+        ]
+      }
+    });
+
+    store.dispatch(exportPresentationVideoReport());
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.event_id",
+        "reports.columns.date_time",
+        "reports.columns.tags",
+        "reports.columns.event",
+        "reports.columns.room",
+        "reports.columns.venue",
+        "reports.columns.youtube_id",
+        "reports.columns.external_url"
+      ],
+      [
+        5,
+        "Tue, Oct 13 2026 10:00 am - 11:00 am",
+        "ai, cloud",
+        "Keynote",
+        "Room A",
+        "Hall",
+        "abc",
+        "https://v/abc"
+      ]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-video-output-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );
