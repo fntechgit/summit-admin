@@ -5,6 +5,7 @@ import {
   downloadFileByContent,
   getRawCSV,
   getRequest,
+  SET_SNACKBAR_MESSAGE,
   START_LOADING,
   STOP_LOADING
 } from "openstack-uicore-foundation/lib/utils/actions";
@@ -104,6 +105,26 @@ describe("RSVP report actions", () => {
       "1-rsvp-report.csv",
       "id,title\n1,a\n2,b",
       "text/csv;charset=utf-8"
+    );
+  });
+
+  it("shows an error and downloads nothing when a CSV page fails", async () => {
+    getRawCSV
+      .mockResolvedValueOnce("id,title\n1,a")
+      .mockResolvedValueOnce(undefined);
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      rsvpReportState: { totalCount: 201 }
+    });
+
+    await store.dispatch(exportRsvpReport("", "title", 1));
+
+    expect(downloadFileByContent).not.toHaveBeenCalled();
+    expect(store.getActions()).toContainEqual(
+      expect.objectContaining({
+        type: SET_SNACKBAR_MESSAGE,
+        payload: expect.objectContaining({ type: "error" })
+      })
     );
   });
 });

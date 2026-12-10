@@ -21,9 +21,11 @@ import {
   fetchErrorHandler,
   getRawCSV,
   downloadFileByContent,
-  snackbarErrorHandler
+  snackbarErrorHandler,
+  snackbarErrorMsg
 } from "openstack-uicore-foundation/lib/utils/actions";
 import pLimit from "p-limit";
+import T from "i18n-react/dist/i18n-react";
 import {
   escapeFilterValue,
   getAccessTokenSafely,
@@ -290,7 +292,14 @@ export const exportRsvpReport =
           );
         }
       })
-      .catch(() => {})
+      .catch(() =>
+        dispatch(
+          snackbarErrorMsg({
+            title: T.translate("general.error"),
+            html: T.translate("errors.server_error")
+          })
+        )
+      )
       .finally(() => {
         dispatch(stopLoading());
       });

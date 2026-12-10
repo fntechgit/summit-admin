@@ -58,7 +58,9 @@ const rsvpReportReducer = (state = DEFAULT_STATE, action) => {
 
       const formatDate = (epoch) =>
         epoch
-          ? epochToMomentTimeZone(epoch, state.summitTZ).format(DATETIME_FORMAT)
+          ? epochToMomentTimeZone(epoch, state.summitTZ)?.format(
+              DATETIME_FORMAT
+            )
           : "";
 
       const events = payload.response.data.map((e) => ({
