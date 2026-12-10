@@ -33,6 +33,23 @@ jest.mock("i18n-react/dist/i18n-react", () => ({
 
 const mockStore = configureStore([thunk]);
 
+// call 1 waits until released, so call 2 finishes first
+const mockSupersededFirstCall = (freshResponse) => {
+  const sentParams = [];
+  let release;
+  getRequest.mockImplementation(() => (params) => () => {
+    sentParams.push(params);
+    if (sentParams.length === 1) {
+      return new Promise((resolve) => {
+        release = () =>
+          resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
+      });
+    }
+    return Promise.resolve({ response: freshResponse(params) });
+  });
+  return { sentParams, releaseStale: () => release() };
+};
+
 describe("report actions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -41,20 +58,10 @@ describe("report actions", () => {
   });
 
   it("loads every page of the filtered room manifest, starts loading before the token resolves and drops a superseded call's late response", async () => {
-    const sentParams = [];
-    let releaseStale;
-    getRequest.mockImplementation(() => (params) => () => {
-      sentParams.push(params);
-      if (sentParams.length === 1) {
-        return new Promise((resolve) => {
-          releaseStale = () =>
-            resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
-        });
-      }
-      return Promise.resolve({
-        response: { last_page: 2, data: [{ id: `fresh-${params.page}` }] }
-      });
-    });
+    const { sentParams, releaseStale } = mockSupersededFirstCall((params) => ({
+      last_page: 2,
+      data: [{ id: `fresh-${params.page}` }]
+    }));
 
     const store = mockStore({
       currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
@@ -198,20 +205,10 @@ describe("report actions", () => {
   });
 
   it("loads presentations with their videos and tags, starts loading before the token resolves and drops a superseded call's late response", async () => {
-    const sentParams = [];
-    let releaseStale;
-    getRequest.mockImplementation(() => (params) => () => {
-      sentParams.push(params);
-      if (sentParams.length === 1) {
-        return new Promise((resolve) => {
-          releaseStale = () =>
-            resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
-        });
-      }
-      return Promise.resolve({
-        response: { last_page: 1, data: [{ id: "fresh" }] }
-      });
-    });
+    const { sentParams, releaseStale } = mockSupersededFirstCall(() => ({
+      last_page: 1,
+      data: [{ id: "fresh" }]
+    }));
 
     const store = mockStore({
       currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
