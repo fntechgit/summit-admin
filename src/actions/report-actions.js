@@ -636,7 +636,10 @@ export const getFeedbackGroupReport =
                     feedbackParams,
                     guardedDispatch,
                     isCurrent
-                  ).then(({ data }) => data.map((f) => ({ ...f, event })))
+                  )
+                    .then(({ data }) => data.map((f) => ({ ...f, event })))
+                    // one event failing only loses that event's rows
+                    .catch(() => [])
                 : Promise.resolve([])
             )
           )
