@@ -57,6 +57,19 @@ describe("feedbackGroupReportReducer", () => {
     ]);
   });
 
+  it("shows only the first name when the critic's last name is missing", () => {
+    const state = receive(undefined, [
+      {
+        id: 9,
+        rate: 5,
+        owner: { first_name: "Bob" },
+        event: { id: 12, title: "Talk" }
+      }
+    ]);
+
+    expect(state.feedback[0].critic).toBe("Bob");
+  });
+
   it("clears the previous group's rows when a new group loads", () => {
     const loaded = receive(undefined, [
       { id: 7, rate: 4, owner: null, event: { id: 10, title: "Keynote" } }

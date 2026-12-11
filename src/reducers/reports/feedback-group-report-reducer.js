@@ -22,7 +22,9 @@ const DEFAULT_STATE = {
   feedback: []
 };
 
-const fullName = (person) => `${person.first_name} ${person.last_name}`;
+// summit-api leaves out last_name for critics who hide their full name
+const fullName = (person) =>
+  [person.first_name, person.last_name].filter(Boolean).join(" ");
 
 const feedbackGroupReportReducer = (state = DEFAULT_STATE, action) => {
   const { type, payload } = action;
