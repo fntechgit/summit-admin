@@ -6,7 +6,12 @@ import {
   postRequest,
   putRequest
 } from "openstack-uicore-foundation/lib/utils/actions";
-import { saveSponsorPurchasesMeta } from "../sponsor-settings-actions";
+import {
+  saveSponsorPurchasesMeta,
+  saveSponsorUsersMeta,
+  RECEIVE_USER_SPONSOR_SETTINGS
+} from "../sponsor-settings-actions";
+import sponsorSettingsReducer from "../../reducers/sponsor_settings/sponsor-settings-reducer";
 import * as methods from "../../utils/methods";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -84,6 +89,93 @@ describe("Sponsor Settings Actions", () => {
         "a@example.com",
         "b@example.com"
       ]);
+    });
+  });
+
+  describe("saveSponsorUsersMeta", () => {
+    const dispatch = jest.fn();
+
+    beforeEach(() => {
+      jest.spyOn(methods, "getAccessTokenSafely").mockResolvedValue("TOKEN");
+      putRequest.mockReturnValue(() => () => Promise.resolve());
+      postRequest.mockReturnValue(() => () => Promise.resolve());
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      putRequest.mockReset();
+      postRequest.mockReset();
+    });
+
+    it("sends trimmed sponsor_support_email on PUT when settings exist", async () => {
+      const getState = () => ({
+        currentSummitState: { currentSummit: { id: 73 } },
+        sponsorSettingsState: { emptySponsorUserSettings: false }
+      });
+
+      await saveSponsorUsersMeta({
+        access_request_notification_email: "a@example.com;b@example.com",
+        sponsor_support_email: "  sponsorsupport@fntech.com  ",
+        is_access_request_enabled: true
+      })(dispatch, getState);
+
+      const payload = putRequest.mock.calls[0][3];
+      expect(payload).toEqual({
+        access_request_notification_email: ["a@example.com", "b@example.com"],
+        sponsor_support_email: "sponsorsupport@fntech.com",
+        is_access_request_enabled: true
+      });
+    });
+
+    it("sends null sponsor_support_email on POST when blank", async () => {
+      const getState = () => ({
+        currentSummitState: { currentSummit: { id: 73 } },
+        sponsorSettingsState: { emptySponsorUserSettings: true }
+      });
+
+      await saveSponsorUsersMeta({
+        access_request_notification_email: "a@example.com",
+        sponsor_support_email: "   ",
+        is_access_request_enabled: false
+      })(dispatch, getState);
+
+      const payload = postRequest.mock.calls[0][3];
+      expect(payload.sponsor_support_email).toBeNull();
+    });
+  });
+
+  describe("sponsorSettingsReducer", () => {
+    it("normalizes null sponsor_support_email to empty string on receive", () => {
+      const state = sponsorSettingsReducer(undefined, {
+        type: RECEIVE_USER_SPONSOR_SETTINGS,
+        payload: {
+          response: {
+            access_request_notification_email: ["notify@example.com"],
+            sponsor_support_email: null
+          }
+        }
+      });
+
+      expect(state.settings.sponsor_support_email).toBe("");
+      expect(state.settings.access_request_notification_email).toBe(
+        "notify@example.com"
+      );
+    });
+
+    it("stores sponsor_support_email when present", () => {
+      const state = sponsorSettingsReducer(undefined, {
+        type: RECEIVE_USER_SPONSOR_SETTINGS,
+        payload: {
+          response: {
+            access_request_notification_email: [],
+            sponsor_support_email: "sponsorsupport@fntech.com"
+          }
+        }
+      });
+
+      expect(state.settings.sponsor_support_email).toBe(
+        "sponsorsupport@fntech.com"
+      );
     });
   });
 });
