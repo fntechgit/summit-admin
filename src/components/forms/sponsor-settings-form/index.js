@@ -100,6 +100,7 @@ const SponsorSettingsForm = ({ settings, onSubmit, summitTZ }) => {
         .nullable(),
       sponsor_support_email: yup
         .string(T.translate("validation.string"))
+        .trim()
         .email(T.translate("validation.email"))
         .nullable(),
       wire_transfer_detail: yup
