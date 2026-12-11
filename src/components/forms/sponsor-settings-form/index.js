@@ -98,6 +98,11 @@ const SponsorSettingsForm = ({ settings, onSubmit, summitTZ }) => {
         .string(T.translate("validation.string"))
         .emailList(T.translate("validation.email"))
         .nullable(),
+      sponsor_support_email: yup
+        .string(T.translate("validation.string"))
+        .trim()
+        .email(T.translate("validation.email"))
+        .nullable(),
       wire_transfer_detail: yup
         .string(T.translate("validation.string"))
         .nullable(),
@@ -152,6 +157,14 @@ const SponsorSettingsForm = ({ settings, onSubmit, summitTZ }) => {
               label={T.translate(
                 "sponsor_settings.wire_transfer_notification_email"
               )}
+              fullWidth
+              margin="none"
+            />
+          </Grid2>
+          <Grid2 size={4}>
+            <MuiFormikTextField
+              name="sponsor_support_email"
+              label={T.translate("sponsor_settings.sponsor_support_email")}
               fullWidth
               margin="none"
             />

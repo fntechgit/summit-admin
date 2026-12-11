@@ -215,6 +215,7 @@ const normalizeEntityFprPurchaseAPI = (entity, summitTZ) => {
 const normalizeEntityForSponsorUserAPI = (entity) => {
   const normalizedEntity = {
     access_request_notification_email: entity.access_request_notification_email,
+    sponsor_support_email: entity.sponsor_support_email?.trim() || null,
     is_access_request_enabled: entity.is_access_request_enabled
   };
 
