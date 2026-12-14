@@ -138,9 +138,20 @@ describe("report actions", () => {
                 title: "CTO",
                 company: "Acme",
                 email: "ann@acme.com",
-                phone_number: "555"
+                phone_number: "555",
+                affiliations: [
+                  { is_current: true, organization: { name: "Acme" } },
+                  { is_current: true, organization: { name: "OCP" } },
+                  { is_current: false, organization: { name: "Old Co" } }
+                ]
               },
-              { first_name: "Bo", last_name: "Kim" }
+              {
+                first_name: "Bo",
+                last_name: "Kim",
+                affiliations: [
+                  { is_current: true, organization: { name: "Beta" } }
+                ]
+              }
             ],
             moderator: {
               first_name: "Cy",
@@ -149,7 +160,7 @@ describe("report actions", () => {
             },
             media_uploads: [
               { id: 8, filename: "a.pdf", public_url: "https://cdn/a.pdf" },
-              { id: 9, filename: "b.pdf", public_url: "https://cdn/b.pdf" }
+              { id: 9, filename: "b.pdf", private_url: "https://s3/b.pdf" }
             ]
           },
           { ...event, id: 2, title: "Panel", speakers: [], moderator: null }
@@ -185,10 +196,10 @@ describe("report actions", () => {
         50,
         2,
         "Panel",
-        "https://cdn/a.pdf, https://cdn/b.pdf",
+        "https://cdn/a.pdf, https://s3/b.pdf",
         "Cy Ray\ncy@x.com",
-        "Ann Lee\nCTO, Acme\nann@acme.com\n555",
-        "Bo Kim"
+        "Ann Lee\nCTO, Acme / OCP\nann@acme.com\n555",
+        "Bo Kim\nBeta"
       ],
       [
         "Tuesday 13th",

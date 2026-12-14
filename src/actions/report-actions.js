@@ -208,12 +208,31 @@ const downloadCSV = (filename, rows) =>
     "text/csv;charset=utf-8"
   );
 
+// the plain company plus the current affiliations, without repeats
+const getSpeakerCompanies = (speaker) =>
+  [
+    ...new Set(
+      [
+        speaker.company,
+        ...(speaker.affiliations ?? [])
+          .filter((a) => a.is_current)
+          .map((a) => a.organization?.name)
+      ].filter(Boolean)
+    )
+  ].join(" / ");
+
+// public_url only comes for types with public storage
+export const getMaterialUrl = (mediaUpload) =>
+  mediaUpload.public_url || mediaUpload.private_url;
+
 // name, title and company, email, phone: one line each, as the old report listed them
 export const getRoomManifestSpeaker = (speaker) =>
   speaker
     ? [
         `${speaker.first_name} ${speaker.last_name}`,
-        [speaker.title, speaker.company].filter(Boolean).join(", "),
+        [speaker.title, getSpeakerCompanies(speaker)]
+          .filter(Boolean)
+          .join(", "),
         speaker.email,
         speaker.phone_number
       ]
@@ -238,13 +257,19 @@ const buildRoomManifestReportParams = (
     "phone_number"
   ];
   const params = {
-    expand: "type,location,location.venue,speakers,moderator,media_uploads",
-    relations:
-      "none,type.none,location.none,location.venue.none,speakers.none,moderator.none,media_uploads.none",
+    expand: [
+      "type,location,location.venue,media_uploads",
+      "speakers,speakers.affiliations.organization",
+      "moderator,moderator.affiliations.organization"
+    ].join(","),
+    relations: [
+      "none,type.none,location.none,location.venue.none,media_uploads.none",
+      "speakers.affiliations,moderator.affiliations"
+    ].join(","),
     fields: [
       "id,title,start_date,end_date,type.name",
       "location.name,location.capacity,location.venue.name",
-      "media_uploads.id,media_uploads.filename,media_uploads.public_url",
+      "media_uploads.id,media_uploads.filename,media_uploads.public_url,media_uploads.private_url",
       ...speakerFields.map((f) => `speakers.${f}`),
       ...speakerFields.map((f) => `moderator.${f}`)
     ].join(",")
@@ -394,10 +419,7 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
       e.location?.capacity,
       e.speakers?.length ?? 0,
       e.type?.name,
-      (e.media_uploads ?? [])
-        .map((m) => m.public_url)
-        .filter(Boolean)
-        .join(", "),
+      (e.media_uploads ?? []).map(getMaterialUrl).filter(Boolean).join(", "),
       getRoomManifestSpeaker(e.moderator),
       ...speakerHeaders.map((_, i) => getRoomManifestSpeaker(e.speakers?.[i]))
     ]);

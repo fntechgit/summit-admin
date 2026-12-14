@@ -21,6 +21,7 @@ import GridToolbar from "openstack-uicore-foundation/lib/components/mui/grid-too
 import MuiDropdownCheckbox from "openstack-uicore-foundation/lib/components/mui/dropdown-checkbox";
 import {
   exportRoomManifestReport,
+  getMaterialUrl,
   getRoomManifestReport,
   getRoomManifestSpeaker
 } from "../../actions/report-actions";
@@ -142,7 +143,7 @@ const RoomManifestReportPage = ({
       render: (row) =>
         row.media_uploads?.map((m) => (
           <Box key={m.id}>
-            <Link href={m.public_url} target="_blank" rel="noreferrer">
+            <Link href={getMaterialUrl(m)} target="_blank" rel="noreferrer">
               {m.filename}
             </Link>
           </Box>
