@@ -444,7 +444,9 @@ export const getTagReport = () => async (dispatch, getState) => {
   const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
 
   guardedDispatch(startLoading());
-  guardedDispatch(createAction(REQUEST_TAG_REPORT)({}));
+  guardedDispatch(
+    createAction(REQUEST_TAG_REPORT)({ summitId: currentSummit.id })
+  );
 
   const accessToken = await getAccessTokenSafely();
   const params = {

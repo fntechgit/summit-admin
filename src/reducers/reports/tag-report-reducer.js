@@ -19,20 +19,26 @@ import {
 import { SET_CURRENT_SUMMIT } from "../../actions/summit-actions";
 
 const DEFAULT_STATE = {
-  tags: []
+  tags: [],
+  summitId: null
 };
 
 const tagReportReducer = (state = DEFAULT_STATE, action) => {
   const { type, payload } = action;
 
   switch (type) {
-    // a new load starts empty, so another summit's tags never show
     case SET_CURRENT_SUMMIT:
-    case LOGOUT_USER:
-    case REQUEST_TAG_REPORT: {
+    case LOGOUT_USER: {
       return DEFAULT_STATE;
     }
+    // a new load starts empty, so the previous load's tags never show
+    case REQUEST_TAG_REPORT: {
+      return { ...DEFAULT_STATE, summitId: payload.summitId };
+    }
     case RECEIVE_TAG_REPORT: {
+      // stale: no REQUEST since a summit switch or logout
+      if (!state.summitId) return state;
+
       // one row per tag, counting the published events that use it
       const tags = new Map();
       payload.events
