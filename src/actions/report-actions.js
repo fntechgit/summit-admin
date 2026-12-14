@@ -449,7 +449,7 @@ export const getAttendeeAnswer = (attendee, question) => {
     (a) => a.question_id === question.id
   );
 
-  if (!answer) return "";
+  if (!answer?.value) return "";
   if (!question.values?.length) return answer.value;
 
   const ids = answer.value.split(",");
@@ -460,6 +460,19 @@ export const getAttendeeAnswer = (attendee, question) => {
 };
 
 export const getAttendeeQuestionLabel = (question) => stripTags(question.label);
+
+// a question limited to some ticket types or features only shows when the filter allows it
+const isAllowedFor = (allowedIds = [], filterIds = []) =>
+  allowedIds.length === 0 ||
+  filterIds.length === 0 ||
+  allowedIds.some((id) => filterIds.includes(id));
+
+export const getAttendeeReportQuestions = (summit, ticketTypeIds, featureIds) =>
+  (summit.attendee_extra_questions ?? []).filter(
+    (q) =>
+      isAllowedFor(q.allowed_badge_features_types, featureIds) &&
+      isAllowedFor(q.allowed_ticket_types, ticketTypeIds)
+  );
 
 // the fixed columns, shared by the page and the export
 export const ATTENDEE_COLUMNS = [
@@ -623,9 +636,11 @@ export const exportAttendeeReport = () => async (dispatch, getState) => {
   const { currentSummit } = currentSummitState;
   const { term, ticketTypeIds, featureIds, questionIds, order, orderDir } =
     attendeeReportState;
-  const questions = (currentSummit.attendee_extra_questions ?? []).filter((q) =>
-    questionIds.includes(q.id)
-  );
+  const questions = getAttendeeReportQuestions(
+    currentSummit,
+    ticketTypeIds,
+    featureIds
+  ).filter((q) => questionIds.includes(q.id));
 
   dispatch(startLoading());
 

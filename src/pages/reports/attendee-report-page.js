@@ -25,19 +25,14 @@ import {
   exportAttendeeReport,
   getAttendeeAnswer,
   getAttendeeQuestionLabel,
-  getAttendeeReport
+  getAttendeeReport,
+  getAttendeeReportQuestions
 } from "../../actions/report-actions";
 import { getBadgeFeatures } from "../../actions/badge-actions";
 import { getOrderExtraQuestions } from "../../actions/order-actions";
 import { DEFAULT_CURRENT_PAGE } from "../../utils/constants";
 
 const ALL = "all";
-
-// a question limited to some ticket types or features only shows when the filter allows it
-const isAllowed = (allowedIds, filterIds) =>
-  allowedIds.length === 0 ||
-  filterIds.length === 0 ||
-  allowedIds.some((id) => filterIds.includes(id));
 
 const AttendeeReportPage = ({
   match,
@@ -58,10 +53,10 @@ const AttendeeReportPage = ({
   exportAttendeeReport
 }) => {
   const reportName = T.translate("reports.attendee_report");
-  const questions = (currentSummit.attendee_extra_questions ?? []).filter(
-    (q) =>
-      isAllowed(q.allowed_badge_features_types ?? [], featureIds) &&
-      isAllowed(q.allowed_ticket_types ?? [], ticketTypeIds)
+  const questions = getAttendeeReportQuestions(
+    currentSummit,
+    ticketTypeIds,
+    featureIds
   );
   const shownQuestions = questions.filter((q) => questionIds.includes(q.id));
 

@@ -373,15 +373,22 @@ describe("report actions", () => {
                 { id: 23, label: "Edge" }
               ]
             },
-            { id: 10, label: "Not shown", values: [] }
+            { id: 10, label: "Not shown", values: [] },
+            {
+              id: 11,
+              label: "Hotel",
+              allowed_ticket_types: [4],
+              values: []
+            }
           ]
         }
       },
       attendeeReportState: {
         term: "",
-        ticketTypeIds: [],
+        ticketTypeIds: [3],
         featureIds: [],
-        questionIds: [9, 8],
+        // Hotel is chosen, but the ticket type filter hides it, as on the page
+        questionIds: [9, 8, 11],
         order: "id",
         orderDir: 1
       }
