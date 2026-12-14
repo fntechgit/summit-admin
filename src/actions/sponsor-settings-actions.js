@@ -157,11 +157,13 @@ export const saveAllSettings = (entity) => async (dispatch, getState) => {
   const userSettings = saveSponsorUsersMeta(entity)(dispatch, getState);
   const purchaseSettings = saveSponsorPurchasesMeta(entity)(dispatch, getState);
 
-  Promise.all([purchaseSettings, userSettings]).finally(() => {
-    dispatch(
-      showSuccessMessage(T.translate("sponsor_settings.settings_saved"))
-    );
-  });
+  return Promise.all([purchaseSettings, userSettings])
+    .then(() => {
+      dispatch(
+        showSuccessMessage(T.translate("sponsor_settings.settings_saved"))
+      );
+    })
+    .catch(() => {}); // the request error handler already showed the dialog
 };
 
 const normalizeEntityFprPurchaseAPI = (entity, summitTZ) => {
@@ -215,6 +217,7 @@ const normalizeEntityFprPurchaseAPI = (entity, summitTZ) => {
 const normalizeEntityForSponsorUserAPI = (entity) => {
   const normalizedEntity = {
     access_request_notification_email: entity.access_request_notification_email,
+    sponsor_support_email: entity.sponsor_support_email?.trim() || null,
     is_access_request_enabled: entity.is_access_request_enabled
   };
 
