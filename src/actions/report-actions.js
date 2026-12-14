@@ -714,6 +714,19 @@ export const getSmartPresentationReport =
     const { guardedDispatch } = smartPresentationReportSeq(dispatch);
 
     guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_SMART_PRESENTATION_REPORT)({
+        term,
+        trackIds,
+        published,
+        status,
+        columns,
+        order,
+        orderDir,
+        perPage,
+        summitId: currentSummit.id
+      })
+    );
 
     const accessToken = await getAccessTokenSafely();
     const params = {
@@ -732,13 +745,23 @@ export const getSmartPresentationReport =
     };
 
     return getRequest(
-      createAction(REQUEST_SMART_PRESENTATION_REPORT),
+      null,
       createAction(RECEIVE_SMART_PRESENTATION_REPORT),
       `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`,
-      snackbarErrorHandler,
-      { term, trackIds, published, status, columns, order, orderDir, perPage }
+      snackbarErrorHandler
     )(params)(guardedDispatch)
-      .catch(() => {})
+      .catch(() => {
+        // a failed load shows no rows, not the previous filters'
+        guardedDispatch(
+          createAction(RECEIVE_SMART_PRESENTATION_REPORT)({
+            response: {
+              current_page: DEFAULT_CURRENT_PAGE,
+              total: 0,
+              data: []
+            }
+          })
+        );
+      })
       .finally(() => {
         guardedDispatch(stopLoading());
       });
@@ -758,7 +781,11 @@ export const getSmartPresentationTrackCounts =
     const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
 
     guardedDispatch(startLoading());
-    guardedDispatch(createAction(REQUEST_SMART_PRESENTATION_TRACK_COUNTS)({}));
+    guardedDispatch(
+      createAction(REQUEST_SMART_PRESENTATION_TRACK_COUNTS)({
+        summitId: currentSummit.id
+      })
+    );
 
     const accessToken = await getAccessTokenSafely();
     const params = {

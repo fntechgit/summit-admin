@@ -35,10 +35,10 @@ const DEFAULT_STATE = {
   order: "id",
   orderDir: DEFAULT_ORDER_DIR,
   currentPage: DEFAULT_CURRENT_PAGE,
-  lastPage: DEFAULT_CURRENT_PAGE,
   perPage: DEFAULT_PER_PAGE,
   totalCount: 0,
-  trackCounts: {}
+  trackCounts: {},
+  summitId: null
 };
 
 const smartPresentationReportReducer = (state = DEFAULT_STATE, action) => {
@@ -58,7 +58,8 @@ const smartPresentationReportReducer = (state = DEFAULT_STATE, action) => {
         columns,
         order,
         orderDir,
-        perPage
+        perPage,
+        summitId
       } = payload;
       return {
         ...state,
@@ -69,25 +70,30 @@ const smartPresentationReportReducer = (state = DEFAULT_STATE, action) => {
         columns,
         order,
         orderDir,
-        perPage
+        perPage,
+        summitId
       };
     }
     case RECEIVE_SMART_PRESENTATION_REPORT: {
+      // stale: no REQUEST since a summit switch or logout
+      if (!state.summitId) return state;
+
       const {
         current_page: currentPage,
         total,
-        last_page: lastPage,
         data: events
       } = payload.response;
 
-      return { ...state, events, currentPage, totalCount: total, lastPage };
+      return { ...state, events, currentPage, totalCount: total };
     }
     // a new load starts empty, so the old filters' counts never show
     case REQUEST_SMART_PRESENTATION_TRACK_COUNTS: {
-      return { ...state, trackCounts: {} };
+      const { summitId } = payload;
+      return { ...state, trackCounts: {}, summitId };
     }
     case RECEIVE_SMART_PRESENTATION_TRACK_COUNTS: {
-      // presentations per track id
+      if (!state.summitId) return state;
+
       const trackCounts = {};
       payload.events.forEach((e) => {
         trackCounts[e.track_id] = (trackCounts[e.track_id] ?? 0) + 1;

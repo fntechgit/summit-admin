@@ -18,6 +18,7 @@ import {
   RECEIVE_SMART_PRESENTATION_REPORT,
   RECEIVE_SMART_PRESENTATION_TRACK_COUNTS,
   REQUEST_ROOM_MANIFEST_REPORT,
+  REQUEST_SMART_PRESENTATION_REPORT,
   REQUEST_SMART_PRESENTATION_TRACK_COUNTS
 } from "../report-actions";
 
@@ -253,7 +254,13 @@ describe("report actions", () => {
       currentSummitState: { currentSummit: { id: 1 } }
     });
     const stalePromise = store.dispatch(getSmartPresentationReport());
-    expect(store.getActions()[0].type).toBe(START_LOADING);
+    expect(store.getActions()).toEqual([
+      expect.objectContaining({ type: START_LOADING }),
+      expect.objectContaining({
+        type: REQUEST_SMART_PRESENTATION_REPORT,
+        payload: expect.objectContaining({ columns: ["track"], summitId: 1 })
+      })
+    ]);
     await flushPromises();
 
     await store.dispatch(
@@ -304,6 +311,26 @@ describe("report actions", () => {
     expect(receives).toHaveLength(1);
     expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("clears the rows when the presentation report fails to load", async () => {
+    getRequest.mockImplementation(
+      () => () => () => Promise.reject(new Error("500"))
+    );
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+
+    await store.dispatch(getSmartPresentationReport("ann"));
+
+    const actions = store.getActions();
+    expect(actions.slice(-2)).toEqual([
+      {
+        type: RECEIVE_SMART_PRESENTATION_REPORT,
+        payload: { response: { current_page: 1, total: 0, data: [] } }
+      },
+      expect.objectContaining({ type: STOP_LOADING })
+    ]);
   });
 
   it("loads every matching presentation's track for the counts, starts loading before the token resolves and drops a superseded call's late response", async () => {

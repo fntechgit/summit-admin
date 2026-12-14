@@ -52,7 +52,8 @@ const SmartPresentationReportPage = ({
 }) => {
   const reportName = T.translate("reports.presentation_report");
 
-  // every change keeps the other choices; only paging keeps the page
+  // every change keeps the other choices; only paging keeps the page.
+  // resolves with the choices it loaded
   const load = (changes) => {
     const next = {
       term,
@@ -66,7 +67,7 @@ const SmartPresentationReportPage = ({
       orderDir,
       ...changes
     };
-    getSmartPresentationReport(
+    return getSmartPresentationReport(
       next.term,
       next.trackIds,
       next.published,
@@ -76,24 +77,23 @@ const SmartPresentationReportPage = ({
       next.perPage,
       next.order,
       next.orderDir
-    );
-    return next;
+    ).then(() => next);
   };
 
-  // the track counts follow the search and filters, not the page or columns
-  const loadWithCounts = (changes) => {
-    const next = load(changes);
-    getSmartPresentationTrackCounts(
-      next.term,
-      next.trackIds,
-      next.published,
-      next.status
+  // the track counts follow the search and filters, not the page or columns.
+  // they load after the list: both use the one global loading flag
+  const loadWithCounts = (changes) =>
+    load(changes).then((next) =>
+      getSmartPresentationTrackCounts(
+        next.term,
+        next.trackIds,
+        next.published,
+        next.status
+      )
     );
-  };
 
   useEffect(() => {
-    getSmartPresentationReport();
-    getSmartPresentationTrackCounts();
+    getSmartPresentationReport().then(() => getSmartPresentationTrackCounts());
   }, []);
 
   // the dropdown's "all" option means no filter
@@ -207,9 +207,9 @@ const SmartPresentationReportPage = ({
         </Typography>
         <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 3 }}>
           {countedTracks.map((t) => (
-            <span key={t.id}>
+            <Typography key={t.id} variant="body2">
               {t.name}: {trackCounts[t.id]}
-            </span>
+            </Typography>
           ))}
         </Box>
       </Box>
