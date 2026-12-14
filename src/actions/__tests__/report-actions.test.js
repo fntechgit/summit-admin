@@ -9,9 +9,13 @@ import {
 } from "openstack-uicore-foundation/lib/utils/actions";
 import * as methods from "../../utils/methods";
 import {
+  exportAttendeeReport,
   exportRoomManifestReport,
+  getAttendeeReport,
   getRoomManifestReport,
+  RECEIVE_ATTENDEE_REPORT,
   RECEIVE_ROOM_MANIFEST_REPORT,
+  REQUEST_ATTENDEE_REPORT,
   REQUEST_ROOM_MANIFEST_REPORT
 } from "../report-actions";
 
@@ -219,6 +223,197 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-room-manifest-report.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("asks for answers only when a question is shown, with the report's filters, and drops a superseded call's late response", async () => {
+    const sentParams = [];
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC) => (params) => (dispatch) => {
+        sentParams.push(params);
+        if (sentParams.length === 1) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { data: [{ id: "stale" }] } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { data: [{ id: "fresh" }] } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getAttendeeReport());
+    expect(store.getActions()).toEqual([
+      expect.objectContaining({ type: START_LOADING }),
+      expect.objectContaining({
+        type: REQUEST_ATTENDEE_REPORT,
+        payload: expect.objectContaining({ questionIds: [], summitId: 1 })
+      })
+    ]);
+    await flushPromises();
+
+    await store.dispatch(
+      getAttendeeReport("ann", [3, 4], [7], [9], 2, 50, "last_name", -1)
+    );
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(getRequest.mock.calls[0][2]).toBe(
+      "https://api.test/api/v1/summits/1/attendees"
+    );
+    expect(sentParams[0]).toEqual({
+      expand: "member,allowed_features",
+      relations: "ticket_types,allowed_features",
+      fields:
+        "id,first_name,last_name,email,company,member.first_name,member.last_name,allowed_features.name",
+      order: "+id",
+      page: 1,
+      per_page: 10,
+      access_token: "TOKEN"
+    });
+    expect(sentParams[1]).toMatchObject({
+      "filter[]": [
+        "ticket_type_id==3||4",
+        "features_id==7",
+        "last_name=@ann,email=@ann,company=@ann"
+      ],
+      expand: "member,allowed_features,extra_questions",
+      relations: "ticket_types,allowed_features,extra_questions",
+      fields:
+        "id,first_name,last_name,email,company,member.first_name,member.last_name,allowed_features.name,extra_questions.question_id,extra_questions.value",
+      order: "-last_name",
+      page: 2,
+      per_page: 50
+    });
+    const actions = store.getActions();
+    const receives = actions.filter((a) => a.type === RECEIVE_ATTENDEE_REPORT);
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.response.data).toEqual([{ id: "fresh" }]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("clears the rows when the attendee report fails to load", async () => {
+    getRequest.mockImplementation(
+      () => () => () => Promise.reject(new Error("500"))
+    );
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+
+    await store.dispatch(getAttendeeReport("ann"));
+
+    expect(store.getActions().slice(-2)).toEqual([
+      {
+        type: RECEIVE_ATTENDEE_REPORT,
+        payload: { response: { current_page: 1, total: 0, data: [] } }
+      },
+      expect.objectContaining({ type: STOP_LOADING })
+    ]);
+  });
+
+  it("exports every page with the shown questions' answers as text", async () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    getRequest.mockImplementation(
+      () => (params) => () =>
+        Promise.resolve({
+          response: {
+            last_page: 2,
+            data:
+              params.page === 1
+                ? [
+                    {
+                      id: 1,
+                      first_name: "Ann",
+                      last_name: "Lee",
+                      email: "ann@test.com",
+                      company: "Acme",
+                      allowed_features: [{ name: "VIP" }, { name: "Lunch" }],
+                      ticket_types: [{ type_id: 3, qty: 1, type_name: "Full" }],
+                      extra_questions: [
+                        { question_id: 9, value: "21,23" },
+                        { question_id: 8, value: "Vegan" }
+                      ]
+                    }
+                  ]
+                : [
+                    {
+                      id: 2,
+                      first_name: "",
+                      last_name: "",
+                      member: { first_name: "Bo", last_name: "Kim" },
+                      email: "bo@test.com",
+                      company: ""
+                    }
+                  ]
+          }
+        })
+    );
+
+    const store = mockStore({
+      currentSummitState: {
+        currentSummit: {
+          id: 1,
+          attendee_extra_questions: [
+            { id: 8, label: "<p>Diet</p>", values: [] },
+            {
+              id: 9,
+              label: "Topics",
+              values: [
+                { id: 21, label: "Cloud" },
+                { id: 22, label: "AI" },
+                { id: 23, label: "Edge" }
+              ]
+            },
+            { id: 10, label: "Not shown", values: [] }
+          ]
+        }
+      },
+      attendeeReportState: {
+        term: "",
+        ticketTypeIds: [],
+        featureIds: [],
+        questionIds: [9, 8],
+        order: "id",
+        orderDir: 1
+      }
+    });
+
+    await store.dispatch(exportAttendeeReport());
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.id",
+        "reports.columns.full_name",
+        "reports.columns.email",
+        "reports.columns.company",
+        "reports.columns.features",
+        "reports.columns.tickets",
+        "Diet",
+        "Topics"
+      ],
+      [
+        1,
+        "Ann Lee",
+        "ann@test.com",
+        "Acme",
+        "VIP, Lunch",
+        "Full",
+        "Vegan",
+        "Cloud, Edge"
+      ],
+      [2, "Bo Kim", "bo@test.com", "", "", "", "", ""]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-attendee-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );
