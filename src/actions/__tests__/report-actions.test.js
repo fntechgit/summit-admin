@@ -319,6 +319,27 @@ describe("report actions", () => {
     expect(warnings[0].payload.html).toBe("reports.scheduled_incomplete");
   });
 
+  it("doesn't show the incomplete warning over an auth error", async () => {
+    getRequest.mockImplementation((req, rec, endpoint) => () => () => {
+      if (endpoint.endsWith("/members"))
+        // eslint-disable-next-line prefer-promise-reject-errors
+        return Promise.reject({ err: { status: 403 } });
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: 5 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    await store.dispatch(getRoomReport());
+
+    const warnings = store
+      .getActions()
+      .filter((a) => a.payload?.type === "warning");
+    expect(warnings).toHaveLength(0);
+  });
+
   it("exports one row per loaded event, blank where a value is missing", () => {
     const toCSVSpy = jest.spyOn(methods, "toCSV");
     const store = mockStore({

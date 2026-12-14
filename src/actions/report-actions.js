@@ -444,9 +444,12 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
   ]);
 };
 
+const isAuthError = (err) =>
+  err?.status === ERROR_CODE_401 || err?.status === ERROR_CODE_403;
+
 // auth errors still send the user to log in; other failures become one warning
 const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
-  if (err.status === ERROR_CODE_401 || err.status === ERROR_CODE_403) {
+  if (isAuthError(err)) {
     snackbarErrorHandler(err, res)(dispatch, state);
   }
 };
@@ -529,8 +532,9 @@ export const getRoomReport =
             limit(() =>
               isCurrent()
                 ? fetchScheduledCount(event)
-                    // one failed count only blanks its own cell; null marks it
-                    .catch(() => null)
+                    // one failed count only blanks its own cell; null marks it,
+                    // unless it's an auth error, which already showed its own message
+                    .catch((e) => (isAuthError(e?.err) ? undefined : null))
                     .then((scheduled) => ({ ...event, scheduled }))
                 : Promise.resolve(event)
             )
