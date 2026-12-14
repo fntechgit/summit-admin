@@ -157,11 +157,13 @@ export const saveAllSettings = (entity) => async (dispatch, getState) => {
   const userSettings = saveSponsorUsersMeta(entity)(dispatch, getState);
   const purchaseSettings = saveSponsorPurchasesMeta(entity)(dispatch, getState);
 
-  Promise.all([purchaseSettings, userSettings]).finally(() => {
-    dispatch(
-      showSuccessMessage(T.translate("sponsor_settings.settings_saved"))
-    );
-  });
+  return Promise.all([purchaseSettings, userSettings])
+    .then(() => {
+      dispatch(
+        showSuccessMessage(T.translate("sponsor_settings.settings_saved"))
+      );
+    })
+    .catch(() => {}); // the request error handler already showed the dialog
 };
 
 const normalizeEntityFprPurchaseAPI = (entity, summitTZ) => {

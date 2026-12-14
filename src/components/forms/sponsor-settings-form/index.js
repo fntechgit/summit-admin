@@ -26,6 +26,7 @@ import {
   addEmailListValidator,
   addIssAfterDateFieldValidator
 } from "../../../utils/yup";
+import { validateEmail } from "../../../utils/methods";
 import useScrollToError from "../../../hooks/useScrollToError";
 
 const buildInitialValues = (settings, summitTZ) => {
@@ -102,6 +103,12 @@ const SponsorSettingsForm = ({ settings, onSubmit, summitTZ }) => {
         .string(T.translate("validation.string"))
         .trim()
         .email(T.translate("validation.email"))
+        // .email() accepts "person@company", which the API rejects
+        .test(
+          "sponsor-support-email-format",
+          T.translate("validation.email"),
+          (email) => !email || !!validateEmail(email)
+        )
         .nullable(),
       wire_transfer_detail: yup
         .string(T.translate("validation.string"))
