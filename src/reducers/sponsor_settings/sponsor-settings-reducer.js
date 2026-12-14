@@ -35,6 +35,7 @@ const DEFAULT_STATE = {
     onsite_price_end_date: null,
     wire_transfer_notification_email: "",
     access_request_notification_email: "",
+    sponsor_support_email: "",
     wire_transfer_detail: "",
     cart_checkout_cancel_policy: "",
     is_wire_transfer_enabled: false,
@@ -94,6 +95,8 @@ const sponsorSettingsReducer = (state = DEFAULT_STATE, action) => {
         normalizedSettings.access_request_notification_email,
         ";"
       );
+      normalizedSettings.sponsor_support_email =
+        normalizedSettings.sponsor_support_email || "";
 
       return {
         ...state,
