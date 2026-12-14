@@ -1452,10 +1452,10 @@ export const querySpeakerCompany = debounce(async (input, callback) => {
 }, DEBOUNCE_WAIT);
 
 export const querySubmitterCompany = debounce(async (input, callback) => {
-  const endpoint = URI(
-    `${window.API_BASE_URL}/api/public/v1/members/all/companies`
-  );
+  const accessToken = await getAccessTokenSafely();
+  const endpoint = URI(`${window.API_BASE_URL}/api/v1/members/all/companies`);
   input = escapeFilterValue(input);
+  endpoint.addQuery("access_token", accessToken);
   endpoint.addQuery("order", "company");
   if (input) {
     endpoint.addQuery("filter[]", `company@@${input}`);
@@ -1486,8 +1486,9 @@ export const queryAllCompanies = debounce(async (input, callback) => {
   }
 
   const submitterEndpoint = URI(
-    `${window.API_BASE_URL}/api/public/v1/members/all/companies`
+    `${window.API_BASE_URL}/api/v1/members/all/companies`
   );
+  submitterEndpoint.addQuery("access_token", accessToken);
   submitterEndpoint.addQuery("order", "company");
   if (input) {
     submitterEndpoint.addQuery("filter[]", `company@@${input}`);
