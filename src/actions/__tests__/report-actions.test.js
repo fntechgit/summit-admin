@@ -511,6 +511,27 @@ describe("report actions", () => {
     expect(warnings[0].payload.html).toBe("reports.feedback_incomplete");
   });
 
+  it("doesn't show the incomplete warning over an auth error", async () => {
+    getRequest.mockImplementation((req, rec, endpoint) => () => () => {
+      if (endpoint.endsWith("/feedback"))
+        // eslint-disable-next-line prefer-promise-reject-errors
+        return Promise.reject({ err: { status: 403 } });
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: 10 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    await store.dispatch(getFeedbackGroupReport("track", "3"));
+
+    const warnings = store
+      .getActions()
+      .filter((a) => a.payload?.type === "warning");
+    expect(warnings).toHaveLength(0);
+  });
+
   it("exports the searched feedback in the page's rate order", () => {
     const toCSVSpy = jest.spyOn(methods, "toCSV");
     const store = mockStore({

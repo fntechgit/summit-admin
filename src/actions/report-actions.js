@@ -604,9 +604,12 @@ const FEEDBACK_GROUP_EVENT_FILTERS = {
 // see sequenced(): leaving and reopening the page can overlap
 const feedbackGroupReportSeq = sequenced();
 
+const isAuthError = (err) =>
+  err?.status === ERROR_CODE_401 || err?.status === ERROR_CODE_403;
+
 // auth errors still send the user to log in; other failures become one warning
 const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
-  if (err.status === ERROR_CODE_401 || err.status === ERROR_CODE_403) {
+  if (isAuthError(err)) {
     snackbarErrorHandler(err, res)(dispatch, state);
   }
 };
@@ -621,7 +624,11 @@ export const getFeedbackGroupReport =
     const limit = pLimit(TEN);
 
     guardedDispatch(startLoading());
-    guardedDispatch(createAction(REQUEST_FEEDBACK_GROUP_REPORT)({}));
+    guardedDispatch(
+      createAction(REQUEST_FEEDBACK_GROUP_REPORT)({
+        summitId: currentSummit.id
+      })
+    );
 
     const accessToken = await getAccessTokenSafely();
     const eventParams = {
@@ -655,8 +662,9 @@ export const getFeedbackGroupReport =
                     authOnlyErrorHandler
                   )
                     .then(({ data }) => data.map((f) => ({ ...f, event })))
-                    // one event failing only loses that event's rows; null marks it
-                    .catch(() => null)
+                    // one event failing only loses that event's rows; null marks it,
+                    // unless it's an auth error, which already showed its own message
+                    .catch((e) => (isAuthError(e?.err) ? [] : null))
                 : Promise.resolve([])
             )
           )

@@ -39,7 +39,6 @@ const FeedbackGroupReportPage = ({
   exportFeedbackGroupReport
 }) => {
   const { group, group_id: groupId } = match.params;
-  // every row is loaded, so search, sort and paging happen here
   const [term, setTerm] = useState("");
   const [orderDir, setOrderDir] = useState(DEFAULT_ORDER_DIR);
   const [currentPage, setCurrentPage] = useState(DEFAULT_CURRENT_PAGE);

@@ -4,8 +4,13 @@ import {
   REQUEST_FEEDBACK_GROUP_REPORT
 } from "../../../actions/report-actions";
 
+const requested = feedbackGroupReportReducer(undefined, {
+  type: REQUEST_FEEDBACK_GROUP_REPORT,
+  payload: { summitId: 1 }
+});
+
 const receive = (state, feedback) =>
-  feedbackGroupReportReducer(state, {
+  feedbackGroupReportReducer(state ?? requested, {
     type: RECEIVE_FEEDBACK_GROUP_REPORT,
     payload: { feedback }
   });
@@ -79,6 +84,18 @@ describe("feedbackGroupReportReducer", () => {
       type: REQUEST_FEEDBACK_GROUP_REPORT,
       payload: {}
     });
+
+    expect(state.feedback).toEqual([]);
+  });
+
+  it("ignores a late response that arrives after a summit switch or logout", () => {
+    const state = feedbackGroupReportReducer(
+      { feedback: [], summitId: null },
+      {
+        type: RECEIVE_FEEDBACK_GROUP_REPORT,
+        payload: { feedback: [{ id: 7, rate: 4, event: { id: 10 } }] }
+      }
+    );
 
     expect(state.feedback).toEqual([]);
   });

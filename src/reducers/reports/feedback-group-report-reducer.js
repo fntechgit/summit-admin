@@ -19,7 +19,8 @@ import {
 import { SET_CURRENT_SUMMIT } from "../../actions/summit-actions";
 
 const DEFAULT_STATE = {
-  feedback: []
+  feedback: [],
+  summitId: null
 };
 
 // summit-api leaves out last_name for critics who hide their full name
@@ -30,13 +31,18 @@ const feedbackGroupReportReducer = (state = DEFAULT_STATE, action) => {
   const { type, payload } = action;
 
   switch (type) {
-    // a new group starts empty, so another group's rows never show
     case SET_CURRENT_SUMMIT:
-    case LOGOUT_USER:
-    case REQUEST_FEEDBACK_GROUP_REPORT: {
+    case LOGOUT_USER: {
       return DEFAULT_STATE;
     }
+    // a new group starts empty, so another group's rows never show
+    case REQUEST_FEEDBACK_GROUP_REPORT: {
+      return { ...DEFAULT_STATE, summitId: payload.summitId };
+    }
     case RECEIVE_FEEDBACK_GROUP_REPORT: {
+      // stale: no REQUEST since a summit switch or logout
+      if (!state.summitId) return state;
+
       const feedback = payload.feedback.map((f) => ({
         id: f.id,
         rate: f.rate,
