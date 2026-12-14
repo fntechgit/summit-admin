@@ -13,7 +13,6 @@ import {
   getMetricRaw
 } from "../../actions/report-actions";
 import FragmentParser from "../../utils/fragmen-parser";
-import { getMembersForEventCSV } from "../../actions/member-actions";
 import {
   TrackFilter,
   TypeFilter,
@@ -543,7 +542,6 @@ const composedReportWrapper = compose(
   connect(mapStateToProps, {
     getReport,
     exportReport,
-    getMembersForEventCSV,
     getMetricRaw,
     getOrderExtraQuestions,
     getBadgeFeatures
