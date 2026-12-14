@@ -83,6 +83,7 @@ const TagReportPage = ({ match, tags, getTagReport, exportTagReport }) => {
     {
       columnKey: "count",
       header: T.translate("reports.columns.count"),
+      align: "center",
       sortable: true
     }
   ];
