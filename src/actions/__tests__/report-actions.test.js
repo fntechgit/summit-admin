@@ -483,6 +483,34 @@ describe("report actions", () => {
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 
+  it("keeps the other events' feedback when one event fails and shows one incomplete warning", async () => {
+    getRequest.mockImplementation((req, rec, endpoint) => (params) => () => {
+      if (endpoint.endsWith("/11/feedback")) return Promise.reject();
+      return Promise.resolve({
+        response:
+          params.expand === "owner"
+            ? { last_page: 1, data: [{ id: 7, rate: 4 }] }
+            : { last_page: 1, data: [{ id: 10 }, { id: 11 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    await store.dispatch(getFeedbackGroupReport("track", "3"));
+
+    const actions = store.getActions();
+    const receive = actions.find(
+      (a) => a.type === RECEIVE_FEEDBACK_GROUP_REPORT
+    );
+    expect(receive.payload.feedback).toEqual([
+      { id: 7, rate: 4, event: { id: 10 } }
+    ]);
+    const warnings = actions.filter((a) => a.payload?.type === "warning");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].payload.html).toBe("reports.feedback_incomplete");
+  });
+
   it("exports the searched feedback in the page's rate order", () => {
     const toCSVSpy = jest.spyOn(methods, "toCSV");
     const store = mockStore({

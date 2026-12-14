@@ -20,6 +20,7 @@ import {
   fetchResponseHandler,
   fetchErrorHandler,
   downloadFileByContent,
+  setSnackbarMessage,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
 import pLimit from "p-limit";
@@ -38,6 +39,8 @@ import {
   DEFAULT_ORDER_DIR,
   DEFAULT_PER_PAGE,
   DUMMY_ACTION,
+  ERROR_CODE_401,
+  ERROR_CODE_403,
   MAX_PER_PAGE,
   TEN,
   TWO
@@ -216,14 +219,20 @@ const downloadCSV = (filename, rows) =>
   );
 
 // every row of an unpaged report: page 1, then the rest in parallel
-const fetchAllRows = (endpoint, params, guardedDispatch, isCurrent) => {
+const fetchAllRows = (
+  endpoint,
+  params,
+  guardedDispatch,
+  isCurrent,
+  errorHandler = snackbarErrorHandler
+) => {
   const limit = pLimit(TEN);
   const fetchPage = (page) =>
     getRequest(
       null,
       createAction(DUMMY_ACTION),
       endpoint,
-      snackbarErrorHandler
+      errorHandler
     )({ ...params, per_page: MAX_PER_PAGE, page })(guardedDispatch);
 
   return fetchPage(DEFAULT_CURRENT_PAGE).then(({ response }) => {
@@ -595,6 +604,13 @@ const FEEDBACK_GROUP_EVENT_FILTERS = {
 // see sequenced(): leaving and reopening the page can overlap
 const feedbackGroupReportSeq = sequenced();
 
+// auth errors still send the user to log in; other failures become one warning
+const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
+  if (err.status === ERROR_CODE_401 || err.status === ERROR_CODE_403) {
+    snackbarErrorHandler(err, res)(dispatch, state);
+  }
+};
+
 // summit-api only lists feedback per event, so load the group's events first
 export const getFeedbackGroupReport =
   (group, groupId) => async (dispatch, getState) => {
@@ -635,22 +651,35 @@ export const getFeedbackGroupReport =
                     `${endpoint}/${event.id}/feedback`,
                     feedbackParams,
                     guardedDispatch,
-                    isCurrent
+                    isCurrent,
+                    authOnlyErrorHandler
                   )
                     .then(({ data }) => data.map((f) => ({ ...f, event })))
-                    // one event failing only loses that event's rows
-                    .catch(() => [])
+                    // one event failing only loses that event's rows; null marks it
+                    .catch(() => null)
                 : Promise.resolve([])
             )
           )
         )
       )
       .then((feedback) => {
+        const failedCount = feedback.filter((rows) => rows === null).length;
+
         guardedDispatch(
           createAction(RECEIVE_FEEDBACK_GROUP_REPORT)({
-            feedback: feedback.flat()
+            feedback: feedback.filter(Boolean).flat()
           })
         );
+        if (failedCount > 0) {
+          guardedDispatch(
+            setSnackbarMessage({
+              html: T.translate("reports.feedback_incomplete", {
+                count: failedCount
+              }),
+              type: "warning"
+            })
+          );
+        }
       })
       .catch(() => {})
       .finally(() => {

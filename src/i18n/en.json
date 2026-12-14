@@ -2210,6 +2210,7 @@
     "tag_title": "Tag {id}",
     "events_count": "Events ({count})",
     "feedback_count": "of {count} feedbacks",
+    "feedback_incomplete": "Feedback for {count} event(s) couldn't be loaded, so this list is incomplete.",
     "columns": {
       "title": "Title",
       "event_id": "Event Id",
