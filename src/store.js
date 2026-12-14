@@ -64,6 +64,7 @@ import tagGroupReducer from "./reducers/tags/tag-group-reducer";
 import reportReducer from "./reducers/reports/report-reducer";
 import roomManifestReportReducer from "./reducers/reports/room-manifest-report-reducer";
 import tagReportReducer from "./reducers/reports/tag-report-reducer";
+import roomReportReducer from "./reducers/reports/room-report-reducer";
 import roomBookingReducer from "./reducers/room_bookings/room-booking-reducer";
 import roomBookingListReducer from "./reducers/room_bookings/room-booking-list-reducer";
 import roomBookingAttributeTypeReducer from "./reducers/room_bookings/room-booking-attribute-type-reducer";
@@ -195,6 +196,7 @@ const config = {
     "dropboxSyncState",
     "roomManifestReportState",
     "tagReportState",
+    "roomReportState",
     "sponsorReportsPurchaseDetailsState",
     "sponsorReportsPurchaseDetailsLinesState",
     "sponsorReportsPurchaseDetailsByItemState",
@@ -260,6 +262,7 @@ const reducers = persistCombineReducers(config, {
   currentReportState: reportReducer,
   roomManifestReportState: roomManifestReportReducer,
   tagReportState: tagReportReducer,
+  roomReportState: roomReportReducer,
   currentRoomBookingState: roomBookingReducer,
   currentRoomBookingListState: roomBookingListReducer,
   currentRoomBookingAttributeTypeState: roomBookingAttributeTypeReducer,

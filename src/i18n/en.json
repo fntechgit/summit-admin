@@ -2209,6 +2209,8 @@
     "export": "Export",
     "events_count": "Events ({count})",
     "tags_count": "Tags ({count})",
+    "download_attendees": "Download attendee list",
+    "scheduled_incomplete": "Couldn't load the Scheduled count for {count} events. Those cells are blank.",
     "columns": {
       "title": "Title",
       "tag": "Tag",
@@ -2226,13 +2228,19 @@
       "session_type": "Session Type",
       "materials": "Presentation Materials",
       "moderator": "Moderator",
-      "speaker": "Speaker {number}"
+      "speaker": "Speaker {number}",
+      "code": "Code",
+      "event": "Event",
+      "scheduled": "Scheduled",
+      "total_entries": "Total entries"
     },
     "filters": {
       "tracks": "Tracks",
       "all_tracks": "All tracks",
       "rooms": "Rooms",
-      "all_rooms": "All rooms"
+      "all_rooms": "All rooms",
+      "types": "Types",
+      "all_types": "All types"
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
