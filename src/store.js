@@ -194,6 +194,7 @@ const config = {
   blacklist: [
     "dropboxSyncState",
     "roomManifestReportState",
+    "singleTagReportState",
     "sponsorReportsPurchaseDetailsState",
     "sponsorReportsPurchaseDetailsLinesState",
     "sponsorReportsPurchaseDetailsByItemState",
