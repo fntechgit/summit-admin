@@ -208,6 +208,37 @@ const downloadCSV = (filename, rows) =>
     "text/csv;charset=utf-8"
   );
 
+// every row of an unpaged report: page 1, then the rest in parallel
+const fetchAllRows = (endpoint, params, guardedDispatch, isCurrent) => {
+  const limit = pLimit(TEN);
+  const fetchPage = (page) =>
+    getRequest(
+      null,
+      createAction(DUMMY_ACTION),
+      endpoint,
+      snackbarErrorHandler
+    )({ ...params, per_page: MAX_PER_PAGE, page })(guardedDispatch);
+
+  return fetchPage(DEFAULT_CURRENT_PAGE).then(({ response }) => {
+    // range() includes its stop: [2..last_page]
+    const restPages = range(TWO, response.last_page, 1);
+
+    // a superseded call's queued pages must not fire
+    return Promise.all(
+      restPages.map((p) =>
+        limit(() =>
+          isCurrent()
+            ? fetchPage(p)
+            : Promise.resolve({ response: { data: [] } })
+        )
+      )
+    ).then((rest) => ({
+      ...response,
+      data: rest.reduce((acc, r) => acc.concat(r.response.data), response.data)
+    }));
+  });
+};
+
 // the plain company plus the current affiliations, without repeats
 const getSpeakerCompanies = (speaker) =>
   [
@@ -307,7 +338,6 @@ export const getRoomManifestReport =
     const { currentSummit } = currentSummitState;
     const { isCurrent, guardedDispatch } = roomManifestReportSeq(dispatch);
     const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
-    const limit = pLimit(TEN);
 
     guardedDispatch(startLoading());
     guardedDispatch(
@@ -330,43 +360,14 @@ export const getRoomManifestReport =
         order,
         orderDir
       ),
-      per_page: MAX_PER_PAGE,
       access_token: accessToken
     };
-    const fetchPage = (page) =>
-      getRequest(
-        null,
-        createAction(DUMMY_ACTION),
-        endpoint,
-        snackbarErrorHandler
-      )({ ...params, page })(guardedDispatch);
 
-    // the report has no paging: load page 1, then the rest in parallel
-    return fetchPage(DEFAULT_CURRENT_PAGE)
-      .then(({ response }) => {
-        // range() includes its stop: [2..last_page]
-        const restPages = range(TWO, response.last_page, 1);
-
-        // a superseded call's queued pages must not fire
-        return Promise.all(
-          restPages.map((p) =>
-            limit(() =>
-              isCurrent()
-                ? fetchPage(p)
-                : Promise.resolve({ response: { data: [] } })
-            )
-          )
-        ).then((rest) => {
-          const data = rest.reduce(
-            (acc, r) => acc.concat(r.response.data),
-            response.data
-          );
-          guardedDispatch(
-            createAction(RECEIVE_ROOM_MANIFEST_REPORT)({
-              response: { ...response, data }
-            })
-          );
-        });
+    return fetchAllRows(endpoint, params, guardedDispatch, isCurrent)
+      .then((response) => {
+        guardedDispatch(
+          createAction(RECEIVE_ROOM_MANIFEST_REPORT)({ response })
+        );
       })
       .catch(() => {
         // a failed load shows no rows, not the previous search's
