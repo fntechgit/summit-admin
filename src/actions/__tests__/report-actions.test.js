@@ -10,9 +10,13 @@ import {
 import * as methods from "../../utils/methods";
 import {
   exportRoomManifestReport,
+  exportTagReport,
   getRoomManifestReport,
+  getTagReport,
   RECEIVE_ROOM_MANIFEST_REPORT,
-  REQUEST_ROOM_MANIFEST_REPORT
+  RECEIVE_TAG_REPORT,
+  REQUEST_ROOM_MANIFEST_REPORT,
+  REQUEST_TAG_REPORT
 } from "../report-actions";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -219,6 +223,80 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-room-manifest-report.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("loads every published event's tags, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const sentParams = [];
+    let releaseStale;
+    getRequest.mockImplementation(() => (params) => () => {
+      sentParams.push(params);
+      if (sentParams.length === 1) {
+        return new Promise((resolve) => {
+          releaseStale = () =>
+            resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
+        });
+      }
+      return Promise.resolve({
+        response: { last_page: 2, data: [{ id: `fresh-${params.page}` }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getTagReport());
+    expect(store.getActions().map((a) => a.type)).toEqual([
+      START_LOADING,
+      REQUEST_TAG_REPORT
+    ]);
+    await flushPromises();
+
+    await store.dispatch(getTagReport());
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sentParams[1]).toMatchObject({
+      "filter[]": ["published==1"],
+      expand: "tags",
+      fields: "id,tags.id,tags.tag"
+    });
+    const actions = store.getActions();
+    const receives = actions.filter((a) => a.type === RECEIVE_TAG_REPORT);
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.events).toEqual([
+      { id: "fresh-1" },
+      { id: "fresh-2" }
+    ]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("exports the searched tags in the page's count order, ties by name", () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      tagReportState: {
+        tags: [
+          { id: 1, tag: "Cloud", count: 2 },
+          { id: 2, tag: "AI", count: 5 },
+          { id: 3, tag: "cloud native", count: 2 },
+          { id: 4, tag: "Security", count: 9 }
+        ]
+      }
+    });
+
+    store.dispatch(exportTagReport("CLOUD", "count", -1));
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      ["reports.columns.tag", "reports.columns.count"],
+      ["Cloud", 2],
+      ["cloud native", 2]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-tag-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );

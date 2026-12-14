@@ -50,6 +50,8 @@ export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
+export const REQUEST_TAG_REPORT = "REQUEST_TAG_REPORT";
+export const RECEIVE_TAG_REPORT = "RECEIVE_TAG_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -430,6 +432,73 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
     ...rows
   ]);
 };
+
+// see sequenced(): leaving and reopening the page can overlap
+const tagReportSeq = sequenced();
+
+// summit-api has no per-tag counts, so load every published event's tags and count them
+export const getTagReport = () => async (dispatch, getState) => {
+  const { currentSummitState } = getState();
+  const { currentSummit } = currentSummitState;
+  const { isCurrent, guardedDispatch } = tagReportSeq(dispatch);
+  const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+
+  guardedDispatch(startLoading());
+  guardedDispatch(createAction(REQUEST_TAG_REPORT)({}));
+
+  const accessToken = await getAccessTokenSafely();
+  const params = {
+    "filter[]": ["published==1"],
+    expand: "tags",
+    relations: "none,tags.none",
+    fields: "id,tags.id,tags.tag",
+    access_token: accessToken
+  };
+
+  return fetchAllRows(endpoint, params, guardedDispatch, isCurrent)
+    .then(({ data }) => {
+      guardedDispatch(createAction(RECEIVE_TAG_REPORT)({ events: data }));
+    })
+    .catch(() => {})
+    .finally(() => {
+      guardedDispatch(stopLoading());
+    });
+};
+
+// every row is loaded, so search and sort run here, for the page and the export
+export const getTagReportRows = (tags, term, order, orderDir) => {
+  const search = term.toLowerCase();
+  const sign = orderDir === DEFAULT_ORDER_DIR ? 1 : -1;
+  const byTag = (a, b) => a.tag.localeCompare(b.tag);
+
+  return tags
+    .filter((t) => t.tag.toLowerCase().includes(search))
+    .sort((a, b) =>
+      order === "count"
+        ? sign * (a.count - b.count) || byTag(a, b)
+        : sign * byTag(a, b)
+    );
+};
+
+// the page already holds every row, so build the file from state
+export const exportTagReport =
+  (term, order, orderDir) => (dispatch, getState) => {
+    const { currentSummitState, tagReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const rows = getTagReportRows(tagReportState.tags, term, order, orderDir);
+
+    if (rows.length === 0) return;
+
+    const header = [
+      T.translate("reports.columns.tag"),
+      T.translate("reports.columns.count")
+    ];
+
+    downloadCSV(`${currentSummit.id}-tag-report.csv`, [
+      header,
+      ...rows.map((t) => [t.tag, t.count])
+    ]);
+  };
 
 export const flattenData = (data) => {
   const flatData = [];
