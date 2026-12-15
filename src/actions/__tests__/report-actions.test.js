@@ -143,30 +143,67 @@ describe("report actions", () => {
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
   });
 
-  it("exports every page of the tag's events with speakers then the moderator", async () => {
-    const pageOf = (data) => () => () =>
-      Promise.resolve({ response: { data } });
+  it("drops the previous tag's late events once a new tag lookup starts", async () => {
+    let releaseStale;
+    getRequest.mockImplementation(
+      (requestAC, receiveAC, url) => () => (dispatch) => {
+        if (url.endsWith("/events")) {
+          return new Promise((resolve) => {
+            releaseStale = () => {
+              dispatch(receiveAC({ response: { data: [{ id: "stale" }] } }));
+              resolve();
+            };
+          });
+        }
+        dispatch(receiveAC({ response: { tag: "ML" } }));
+        return Promise.resolve();
+      }
+    );
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      singleTagReportState: { tag: "AI" }
+    });
+    const stalePromise = store.dispatch(getSingleTagReport());
+    await flushPromises();
+
+    await store.dispatch(getSingleTagReportTag(6));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    const types = store.getActions().map((a) => a.type);
+    expect(types).toContain(RECEIVE_SINGLE_TAG_REPORT_TAG);
+    expect(types).not.toContain(RECEIVE_SINGLE_TAG_REPORT);
+  });
+
+  it("exports every page the first response reports, not the stale list count, with speakers then the moderator", async () => {
+    const pageOf = (data, lastPage) => () => () =>
+      Promise.resolve({ response: { data, last_page: lastPage } });
     getRequest
       .mockImplementationOnce(() =>
-        pageOf([
-          {
-            id: 1,
-            title: "Keynote",
-            attending_media: true,
-            speakers: [
-              { first_name: "Ann", last_name: "Lee" },
-              { first_name: "Bo", last_name: "Kim" }
-            ],
-            moderator: { first_name: "Cy", last_name: "Ray" }
-          }
-        ])
+        pageOf(
+          [
+            {
+              id: 1,
+              title: "Keynote",
+              attending_media: true,
+              speakers: [
+                { first_name: "Ann", last_name: "Lee" },
+                { first_name: "Bo", last_name: "Kim" }
+              ],
+              moderator: { first_name: "Cy", last_name: "Ray" }
+            }
+          ],
+          2
+        )
       )
       .mockImplementationOnce(() =>
-        pageOf([{ id: 2, title: "Panel", attending_media: false }])
+        pageOf([{ id: 2, title: "Panel", attending_media: false }], 2)
       );
     const store = mockStore({
       currentSummitState: { currentSummit: { id: 1 } },
-      singleTagReportState: { tag: "AI", totalCount: 201 }
+      singleTagReportState: { tag: "AI", totalCount: 0 }
     });
 
     const toCSVSpy = jest.spyOn(methods, "toCSV");

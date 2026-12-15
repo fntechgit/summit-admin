@@ -38,7 +38,6 @@ import {
   DEFAULT_ORDER_DIR,
   DEFAULT_PER_PAGE,
   DUMMY_ACTION,
-  EXPORT_PAGE_SIZE_200,
   MAX_PER_PAGE,
   TEN,
   TWO
@@ -206,30 +205,6 @@ const buildPresentationSearchFilter = (term) => {
   return searchString;
 };
 
-// shared by the JSON-built exports: every page's rows, in page order
-const fetchAllPages = (dispatch, endpoint, params, totalCount) => {
-  const totalPages = Math.ceil(totalCount / EXPORT_PAGE_SIZE_200);
-  const limit = pLimit(TEN);
-  const pageRequests = Array.from({ length: totalPages }, (_, i) =>
-    limit(() =>
-      getRequest(
-        null,
-        createAction(DUMMY_ACTION),
-        endpoint,
-        snackbarErrorHandler
-      )({
-        ...params,
-        per_page: EXPORT_PAGE_SIZE_200,
-        page: i + DEFAULT_CURRENT_PAGE
-      })(dispatch)
-    )
-  );
-
-  return Promise.all(pageRequests).then((pages) =>
-    pages.flatMap(({ response }) => response.data)
-  );
-};
-
 // the BOM makes Excel read the file as UTF-8
 const downloadCSV = (filename, rows) =>
   downloadFileByContent(
@@ -294,9 +269,13 @@ export const getSingleTagSpeakerNames = ({ speakers = [], moderator }) =>
 
 // see sequenced(): leaving one tag and opening another can overlap
 const singleTagReportTagSeq = sequenced();
+// see sequenced(): search, sort and paging can overlap
+const singleTagReportSeq = sequenced();
 
 export const getSingleTagReportTag = (tagId) => async (dispatch) => {
   const { guardedDispatch } = singleTagReportTagSeq(dispatch);
+  // the previous tag's pending events must not land under this tag
+  singleTagReportSeq(dispatch);
 
   guardedDispatch(startLoading());
 
@@ -344,9 +323,6 @@ const buildSingleTagReportParams = (tag, term, order, orderDir) => {
   return params;
 };
 
-// see sequenced(): search, sort and paging can overlap
-const singleTagReportSeq = sequenced();
-
 export const getSingleTagReport =
   (
     term = "",
@@ -392,7 +368,7 @@ export const exportSingleTagReport =
   (tagId, term, order, orderDir) => async (dispatch, getState) => {
     const { currentSummitState, singleTagReportState } = getState();
     const { currentSummit } = currentSummitState;
-    const { tag, totalCount } = singleTagReportState;
+    const { tag } = singleTagReportState;
     const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
 
     dispatch(startLoading());
@@ -404,8 +380,8 @@ export const exportSingleTagReport =
     };
 
     // the events CSV joins speakers with "|" and has no moderator, so build the file from the JSON pages
-    return fetchAllPages(dispatch, endpoint, params, totalCount)
-      .then((events) => {
+    return fetchAllRows(endpoint, params, dispatch, () => true)
+      .then(({ data: events }) => {
         if (events.length > 0) {
           const header = [
             T.translate("reports.columns.event_id"),
