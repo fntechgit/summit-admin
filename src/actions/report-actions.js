@@ -31,11 +31,13 @@ import {
   isNumericString,
   range,
   sequenced,
+  stripTags,
   toCSV
 } from "../utils/methods";
 import {
   DEFAULT_CURRENT_PAGE,
   DEFAULT_ORDER_DIR,
+  DEFAULT_PER_PAGE,
   DUMMY_ACTION,
   MAX_PER_PAGE,
   TEN,
@@ -50,6 +52,8 @@ export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
+export const REQUEST_ATTENDEE_REPORT = "REQUEST_ATTENDEE_REPORT";
+export const RECEIVE_ATTENDEE_REPORT = "RECEIVE_ATTENDEE_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -429,6 +433,254 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
     header,
     ...rows
   ]);
+};
+
+// the attendee's own name, else the member's, as the old report showed it
+export const getAttendeeName = ({ first_name, last_name, member }) => {
+  if (first_name && last_name) return `${first_name} ${last_name}`;
+  if (member?.first_name && member?.last_name)
+    return `${member.first_name} ${member.last_name}`;
+  return T.translate("general.n_a");
+};
+
+// choice answers hold option ids, so show the option labels
+export const getAttendeeAnswer = (attendee, question) => {
+  const answer = attendee.extra_questions?.find(
+    (a) => a.question_id === question.id
+  );
+
+  if (!answer?.value) return "";
+  if (!question.values?.length) return answer.value;
+
+  const ids = answer.value.split(",");
+  return question.values
+    .filter((v) => ids.includes(String(v.id)))
+    .map((v) => v.label)
+    .join(", ");
+};
+
+export const getAttendeeQuestionLabel = (question) => stripTags(question.label);
+
+// a question limited to some ticket types or features only shows when the filter allows it
+const isAllowedFor = (allowedIds = [], filterIds = []) =>
+  allowedIds.length === 0 ||
+  filterIds.length === 0 ||
+  allowedIds.some((id) => filterIds.includes(id));
+
+export const getAttendeeReportQuestions = (summit, ticketTypeIds, featureIds) =>
+  (summit.attendee_extra_questions ?? []).filter(
+    (q) =>
+      isAllowedFor(q.allowed_badge_features_types, featureIds) &&
+      isAllowedFor(q.allowed_ticket_types, ticketTypeIds)
+  );
+
+// the fixed columns, shared by the page and the export
+export const ATTENDEE_COLUMNS = [
+  {
+    key: "id",
+    label: "reports.columns.id",
+    sortable: true,
+    value: (a) => a.id
+  },
+  {
+    key: "last_name",
+    label: "reports.columns.full_name",
+    sortable: true,
+    value: getAttendeeName
+  },
+  {
+    key: "email",
+    label: "reports.columns.email",
+    sortable: true,
+    value: (a) => a.email
+  },
+  {
+    key: "company",
+    label: "reports.columns.company",
+    sortable: true,
+    value: (a) => a.company
+  },
+  {
+    key: "features",
+    label: "reports.columns.features",
+    value: (a) => (a.allowed_features ?? []).map((f) => f.name).join(", ")
+  },
+  {
+    key: "tickets",
+    label: "reports.columns.tickets",
+    value: (a) => (a.ticket_types ?? []).map((t) => t.type_name).join(", ")
+  }
+];
+
+// shared by the list and the export; answers load only for shown questions
+const buildAttendeeReportParams = (
+  term,
+  ticketTypeIds,
+  featureIds,
+  questionIds,
+  order,
+  orderDir
+) => {
+  const filter = [];
+  const expand = ["member", "allowed_features"];
+  const relations = ["ticket_types", "allowed_features"];
+  const fields = [
+    "id,first_name,last_name,email,company",
+    "member.first_name,member.last_name",
+    "allowed_features.name"
+  ];
+
+  if (ticketTypeIds.length > 0)
+    filter.push(`ticket_type_id==${ticketTypeIds.join("||")}`);
+  if (featureIds.length > 0)
+    filter.push(`features_id==${featureIds.join("||")}`);
+  if (term) {
+    const escapedTerm = escapeFilterValue(term);
+    filter.push(
+      `last_name=@${escapedTerm},email=@${escapedTerm},company=@${escapedTerm}`
+    );
+  }
+  if (questionIds.length > 0) {
+    expand.push("extra_questions");
+    relations.push("extra_questions");
+    fields.push("extra_questions.question_id,extra_questions.value");
+  }
+
+  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+  const params = {
+    expand: expand.join(","),
+    relations: relations.join(","),
+    fields: fields.join(","),
+    order: `${sign}${order}`
+  };
+
+  if (filter.length > 0) params["filter[]"] = filter;
+
+  return params;
+};
+
+// see sequenced(): search, filters, sort and paging can overlap
+const attendeeReportSeq = sequenced();
+
+export const getAttendeeReport =
+  (
+    term = "",
+    ticketTypeIds = [],
+    featureIds = [],
+    questionIds = [],
+    page = DEFAULT_CURRENT_PAGE,
+    perPage = DEFAULT_PER_PAGE,
+    order = "id",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { guardedDispatch } = attendeeReportSeq(dispatch);
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_ATTENDEE_REPORT)({
+        term,
+        ticketTypeIds,
+        featureIds,
+        questionIds,
+        order,
+        orderDir,
+        perPage,
+        summitId: currentSummit.id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildAttendeeReportParams(
+        term,
+        ticketTypeIds,
+        featureIds,
+        questionIds,
+        order,
+        orderDir
+      ),
+      page,
+      per_page: perPage,
+      access_token: accessToken
+    };
+
+    return getRequest(
+      null,
+      createAction(RECEIVE_ATTENDEE_REPORT),
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees`,
+      snackbarErrorHandler
+    )(params)(guardedDispatch)
+      .catch(() => {
+        // a failed load shows no rows, not the previous filters'
+        guardedDispatch(
+          createAction(RECEIVE_ATTENDEE_REPORT)({
+            response: {
+              current_page: DEFAULT_CURRENT_PAGE,
+              total: 0,
+              data: []
+            }
+          })
+        );
+      })
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// the page holds one page of rows, so load them all with the shown questions
+export const exportAttendeeReport = () => async (dispatch, getState) => {
+  const { currentSummitState, attendeeReportState } = getState();
+  const { currentSummit } = currentSummitState;
+  const { term, ticketTypeIds, featureIds, questionIds, order, orderDir } =
+    attendeeReportState;
+  const questions = getAttendeeReportQuestions(
+    currentSummit,
+    ticketTypeIds,
+    featureIds
+  ).filter((q) => questionIds.includes(q.id));
+
+  dispatch(startLoading());
+
+  const accessToken = await getAccessTokenSafely();
+  const params = {
+    ...buildAttendeeReportParams(
+      term,
+      ticketTypeIds,
+      featureIds,
+      questionIds,
+      order,
+      orderDir
+    ),
+    access_token: accessToken
+  };
+
+  return fetchAllRows(
+    `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees`,
+    params,
+    dispatch,
+    () => true
+  )
+    .then(({ data }) => {
+      if (data.length === 0) return;
+
+      const header = [
+        ...ATTENDEE_COLUMNS.map((c) => T.translate(c.label)),
+        ...questions.map(getAttendeeQuestionLabel)
+      ];
+      const rows = data.map((a) => [
+        ...ATTENDEE_COLUMNS.map((c) => c.value(a)),
+        ...questions.map((q) => getAttendeeAnswer(a, q))
+      ]);
+
+      downloadCSV(`${currentSummit.id}-attendee-report.csv`, [header, ...rows]);
+    })
+    .catch(() => {})
+    .finally(() => {
+      dispatch(stopLoading());
+    });
 };
 
 export const flattenData = (data) => {
