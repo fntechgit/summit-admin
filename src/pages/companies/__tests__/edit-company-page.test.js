@@ -12,6 +12,8 @@ const mockAttachLogo = jest.fn(() => () => Promise.resolve());
 const mockRemoveLogo = jest.fn(() => () => Promise.resolve());
 
 jest.mock("../../../actions/company-actions", () => ({
+  // real action-type constants, so the real company reducer can be used below
+  ...jest.requireActual("../../../actions/company-actions"),
   getCompany: (...args) => mockGetCompany(...args),
   resetCompanyForm: (...args) => mockResetCompanyForm(...args),
   saveCompany: (...args) => mockSaveCompany(...args),
@@ -36,11 +38,15 @@ jest.mock(
   "../../../components/forms/company-form",
   () =>
     function MockCompanyForm({ initialEntity, isSaving }) {
+      // eslint-disable-next-line global-require
+      const { values } = require("formik").useFormikContext();
       return (
         <div
           data-testid="company-form"
           data-has-entity={String(!!initialEntity)}
           data-is-saving={String(!!isSaving)}
+          data-logo={values.logo}
+          data-big-logo={values.big_logo}
         />
       );
     }
@@ -51,8 +57,15 @@ jest.mock(
 import React from "react";
 import { screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { applyMiddleware, combineReducers, createStore } from "redux";
+import thunk from "redux-thunk";
 import EditCompanyPage from "../edit-company-page";
 import { renderWithRedux } from "../../../utils/test-utils";
+import companyReducer from "../../../reducers/companies/company-reducer";
+import {
+  RECEIVE_COMPANY,
+  RESET_COMPANY_FORM
+} from "../../../actions/company-actions";
 /* eslint-enable import/first */
 
 const BASE_ENTITY = {
@@ -92,11 +105,64 @@ describe("EditCompanyPage", () => {
     mockSaveCompany.mockReturnValue(() => Promise.resolve());
   });
 
-  it("fetches the company when the route has a company id (deep link)", () => {
+  it("clears the stored company and fetches it when the route has a company id", () => {
     renderPage({ companyId: "5" });
 
+    expect(mockResetCompanyForm).toHaveBeenCalled();
     expect(mockGetCompany).toHaveBeenCalledWith("5");
-    expect(mockResetCompanyForm).not.toHaveBeenCalled();
+  });
+
+  it("shows the fetched logos when the store holds a stale copy of the same company", async () => {
+    const COMPANY_ID = 6095;
+    const LOGO = "https://cdn.example.com/logo.png";
+    const BIG_LOGO = "https://cdn.example.com/big_logo.png";
+    // stored copy, as saved at creation: same id, no logos
+    const staleEntity = {
+      ...BASE_ENTITY,
+      id: COMPANY_ID,
+      name: "Acme Corp",
+      logo: "",
+      big_logo: ""
+    };
+    const store = createStore(
+      combineReducers({
+        currentCompanyState: companyReducer,
+        sponsoredProjectListState: (state = { sponsoredProjects: [] }) => state
+      }),
+      {
+        currentCompanyState: {
+          entity: staleEntity,
+          errors: {},
+          sponsored_projects: []
+        }
+      },
+      applyMiddleware(thunk)
+    );
+    mockResetCompanyForm.mockReturnValue((dispatch) =>
+      dispatch({ type: RESET_COMPANY_FORM, payload: {} })
+    );
+    // like the real thunk, RECEIVE_COMPANY lands after an await (access token)
+    mockGetCompany.mockReturnValue(async (dispatch) => {
+      await Promise.resolve();
+      dispatch({
+        type: RECEIVE_COMPANY,
+        payload: {
+          response: { ...staleEntity, logo: LOGO, big_logo: BIG_LOGO }
+        }
+      });
+    });
+
+    renderWithRedux(
+      <EditCompanyPage
+        match={buildMatch(String(COMPANY_ID))}
+        history={{ push: jest.fn() }}
+      />,
+      { store }
+    );
+
+    const form = screen.getByTestId("company-form");
+    await waitFor(() => expect(form).toHaveAttribute("data-logo", LOGO));
+    expect(form).toHaveAttribute("data-big-logo", BIG_LOGO);
   });
 
   it("resets the form when navigating to the new-company route", () => {
