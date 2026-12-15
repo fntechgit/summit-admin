@@ -20,7 +20,6 @@ import {
   fetchResponseHandler,
   fetchErrorHandler,
   downloadFileByContent,
-  setSnackbarMessage,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
 import pLimit from "p-limit";
@@ -39,8 +38,6 @@ import {
   DEFAULT_ORDER_DIR,
   DEFAULT_PER_PAGE,
   DUMMY_ACTION,
-  ERROR_CODE_401,
-  ERROR_CODE_403,
   MAX_PER_PAGE,
   TEN,
   TWO
@@ -219,20 +216,14 @@ const downloadCSV = (filename, rows) =>
   );
 
 // every row of an unpaged report: page 1, then the rest in parallel
-const fetchAllRows = (
-  endpoint,
-  params,
-  guardedDispatch,
-  isCurrent,
-  errorHandler = snackbarErrorHandler
-) => {
+const fetchAllRows = (endpoint, params, guardedDispatch, isCurrent) => {
   const limit = pLimit(TEN);
   const fetchPage = (page) =>
     getRequest(
       null,
       createAction(DUMMY_ACTION),
       endpoint,
-      errorHandler
+      snackbarErrorHandler
     )({ ...params, per_page: MAX_PER_PAGE, page })(guardedDispatch);
 
   return fetchPage(DEFAULT_CURRENT_PAGE).then(({ response }) => {
@@ -604,24 +595,12 @@ const FEEDBACK_GROUP_EVENT_FILTERS = {
 // see sequenced(): leaving and reopening the page can overlap
 const feedbackGroupReportSeq = sequenced();
 
-const isAuthError = (err) =>
-  err?.status === ERROR_CODE_401 || err?.status === ERROR_CODE_403;
-
-// auth errors still send the user to log in; other failures become one warning
-const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
-  if (isAuthError(err)) {
-    snackbarErrorHandler(err, res)(dispatch, state);
-  }
-};
-
-// summit-api only lists feedback per event, so load the group's events first
+// summit-api's feedback route skips unpublished events, so expand it on the group's events
 export const getFeedbackGroupReport =
   (group, groupId) => async (dispatch, getState) => {
     const { currentSummitState } = getState();
     const { currentSummit } = currentSummitState;
     const { isCurrent, guardedDispatch } = feedbackGroupReportSeq(dispatch);
-    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
-    const limit = pLimit(TEN);
 
     guardedDispatch(startLoading());
     guardedDispatch(
@@ -631,63 +610,33 @@ export const getFeedbackGroupReport =
     );
 
     const accessToken = await getAccessTokenSafely();
-    const eventParams = {
-      // the feedback route only serves published events
-      "filter[]": [
-        "published==1",
-        `${FEEDBACK_GROUP_EVENT_FILTERS[group]}==${groupId}`
-      ],
-      expand: "speakers,moderator",
+    const params = {
+      "filter[]": [`${FEEDBACK_GROUP_EVENT_FILTERS[group]}==${groupId}`],
+      expand: "feedback,feedback.owner,speakers,moderator",
       relations: "none,speakers.none,moderator.none",
       fields: [
         "id,title",
         "speakers.first_name,speakers.last_name",
-        "moderator.first_name,moderator.last_name"
+        "moderator.first_name,moderator.last_name",
+        "feedback.id,feedback.rate,feedback.note"
       ].join(","),
       access_token: accessToken
     };
-    const feedbackParams = { expand: "owner", access_token: accessToken };
 
-    return fetchAllRows(endpoint, eventParams, guardedDispatch, isCurrent)
-      .then(({ data: events }) =>
-        Promise.all(
-          events.map((event) =>
-            limit(() =>
-              isCurrent()
-                ? fetchAllRows(
-                    `${endpoint}/${event.id}/feedback`,
-                    feedbackParams,
-                    guardedDispatch,
-                    isCurrent,
-                    authOnlyErrorHandler
-                  )
-                    .then(({ data }) => data.map((f) => ({ ...f, event })))
-                    // one event failing only loses that event's rows; null marks it,
-                    // unless it's an auth error, which already showed its own message
-                    .catch((e) => (isAuthError(e?.err) ? [] : null))
-                : Promise.resolve([])
-            )
-          )
-        )
-      )
-      .then((feedback) => {
-        const failedCount = feedback.filter((rows) => rows === null).length;
+    return fetchAllRows(
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`,
+      params,
+      guardedDispatch,
+      isCurrent
+    )
+      .then(({ data }) => {
+        const feedback = data.flatMap(({ feedback: rows, ...event }) =>
+          (rows ?? []).map((f) => ({ ...f, event }))
+        );
 
         guardedDispatch(
-          createAction(RECEIVE_FEEDBACK_GROUP_REPORT)({
-            feedback: feedback.filter(Boolean).flat()
-          })
+          createAction(RECEIVE_FEEDBACK_GROUP_REPORT)({ feedback })
         );
-        if (failedCount > 0) {
-          guardedDispatch(
-            setSnackbarMessage({
-              html: T.translate("reports.feedback_incomplete", {
-                count: failedCount
-              }),
-              type: "warning"
-            })
-          );
-        }
       })
       .catch(() => {})
       .finally(() => {

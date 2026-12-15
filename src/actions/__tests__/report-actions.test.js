@@ -439,12 +439,18 @@ describe("report actions", () => {
     );
   });
 
-  it("loads the group's published events, then each event's feedback, starts loading before the token resolves and drops a superseded call's late response", async () => {
-    const { sentParams, releaseStale } = mockSupersededFirstCall((params) =>
-      params.expand === "owner"
-        ? { last_page: 1, data: [{ id: 7, rate: 4 }] }
-        : { last_page: 1, data: [{ id: 10, title: "Keynote" }] }
-    );
+  it("loads the group's events with their feedback, unpublished included, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const { sentParams, releaseStale } = mockSupersededFirstCall((params) => ({
+      last_page: 2,
+      data: [
+        {
+          id: params.page * 10,
+          title: "Keynote",
+          feedback: [{ id: params.page, rate: 4 }]
+        },
+        { id: params.page * 10 + 1, title: "Lunch" }
+      ]
+    }));
 
     const store = mockStore({
       currentSummitState: { currentSummit: { id: 1 } }
@@ -461,75 +467,21 @@ describe("report actions", () => {
     await stalePromise;
     await flushPromises();
 
-    expect(sentParams[0]["filter[]"]).toEqual([
-      "published==1",
-      "speaker_id==1"
-    ]);
-    expect(sentParams[1]["filter[]"]).toEqual(["published==1", "track_id==3"]);
-    expect(getRequest.mock.calls[2][2]).toBe(
-      "https://api.test/api/v1/summits/1/events/10/feedback"
-    );
-    expect(sentParams[2].expand).toBe("owner");
-    // the stale call's events never load their feedback
-    expect(sentParams).toHaveLength(3);
+    expect(sentParams[0]["filter[]"]).toEqual(["speaker_id==1"]);
+    expect(sentParams[1]).toMatchObject({
+      "filter[]": ["track_id==3"],
+      expand: "feedback,feedback.owner,speakers,moderator"
+    });
     const actions = store.getActions();
     const receives = actions.filter(
       (a) => a.type === RECEIVE_FEEDBACK_GROUP_REPORT
     );
     expect(receives).toHaveLength(1);
     expect(receives[0].payload.feedback).toEqual([
-      { id: 7, rate: 4, event: { id: 10, title: "Keynote" } }
+      { id: 1, rate: 4, event: { id: 10, title: "Keynote" } },
+      { id: 2, rate: 4, event: { id: 20, title: "Keynote" } }
     ]);
     expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
-  });
-
-  it("keeps the other events' feedback when one event fails and shows one incomplete warning", async () => {
-    getRequest.mockImplementation((req, rec, endpoint) => (params) => () => {
-      if (endpoint.endsWith("/11/feedback")) return Promise.reject();
-      return Promise.resolve({
-        response:
-          params.expand === "owner"
-            ? { last_page: 1, data: [{ id: 7, rate: 4 }] }
-            : { last_page: 1, data: [{ id: 10 }, { id: 11 }] }
-      });
-    });
-
-    const store = mockStore({
-      currentSummitState: { currentSummit: { id: 1 } }
-    });
-    await store.dispatch(getFeedbackGroupReport("track", "3"));
-
-    const actions = store.getActions();
-    const receive = actions.find(
-      (a) => a.type === RECEIVE_FEEDBACK_GROUP_REPORT
-    );
-    expect(receive.payload.feedback).toEqual([
-      { id: 7, rate: 4, event: { id: 10 } }
-    ]);
-    const warnings = actions.filter((a) => a.payload?.type === "warning");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0].payload.html).toBe("reports.feedback_incomplete");
-  });
-
-  it("doesn't show the incomplete warning over an auth error", async () => {
-    getRequest.mockImplementation((req, rec, endpoint) => () => () => {
-      if (endpoint.endsWith("/feedback"))
-        // eslint-disable-next-line prefer-promise-reject-errors
-        return Promise.reject({ err: { status: 403 } });
-      return Promise.resolve({
-        response: { last_page: 1, data: [{ id: 10 }] }
-      });
-    });
-
-    const store = mockStore({
-      currentSummitState: { currentSummit: { id: 1 } }
-    });
-    await store.dispatch(getFeedbackGroupReport("track", "3"));
-
-    const warnings = store
-      .getActions()
-      .filter((a) => a.payload?.type === "warning");
-    expect(warnings).toHaveLength(0);
   });
 
   it("exports the searched feedback in the page's rate order", () => {
