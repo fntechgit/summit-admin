@@ -2208,6 +2208,8 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
+    "feedback_count": "of {count} feedbacks",
+    "grouped_by": "Grouped by {group}",
     "columns": {
       "title": "Title",
       "event_id": "Event Id",
@@ -2223,16 +2225,31 @@
       "session_type": "Session Type",
       "materials": "Presentation Materials",
       "moderator": "Moderator",
-      "speaker": "Speaker {number}"
+      "speaker": "Speaker {number}",
+      "rate": "Rate",
+      "presentation": "Presentation",
+      "critic": "Critic",
+      "note": "Note",
+      "count": "Count",
+      "track": "Track",
+      "speaker_name": "Speaker"
     },
     "filters": {
       "tracks": "Tracks",
       "all_tracks": "All tracks",
       "rooms": "Rooms",
-      "all_rooms": "All rooms"
+      "all_rooms": "All rooms",
+      "group_by": "Group by",
+      "groups": {
+        "feedback": "Feedback",
+        "track": "Track",
+        "presentation": "Presentation",
+        "speaker": "Speaker"
+      }
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
+      "search_feedback": "Search by Presentation, Speaker or Critic",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
       "selection_plan": "Filter by Selection Plan"

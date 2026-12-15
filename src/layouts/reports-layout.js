@@ -18,11 +18,11 @@ import { Breadcrumb } from "react-breadcrumbs";
 import Restrict from "../routes/restrict";
 import ReportListPage from "../pages/reports/report-list-page";
 import RoomManifestReportPage from "../pages/reports/room-manifest-report-page";
+import FeedbackReportPage from "../pages/reports/feedback-report-page";
 import NoMatchPage from "../pages/no-match-page";
 import {
   AttendeeReport,
   FeedbackGroupReport,
-  FeedbackReport,
   MetricsReport,
   PresentationVideoReport,
   RoomReport,
@@ -102,7 +102,7 @@ const ReportsLayout = ({ match }) => (
                 strict
                 exact
                 path={`${props.match.url}`}
-                component={FeedbackReport}
+                component={FeedbackReportPage}
               />
               <Route
                 strict
