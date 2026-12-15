@@ -22,12 +22,15 @@ import {
   downloadFileByContent,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
+import { epochToMomentTimeZone } from "openstack-uicore-foundation/lib/utils/methods";
 import pLimit from "p-limit";
 import T from "i18n-react/dist/i18n-react";
 import {
+  boolToStr,
   escapeFilterValue,
   getAccessTokenSafely,
   groupByDate,
+  htmlToPlainText,
   isNumericString,
   range,
   sequenced,
@@ -36,6 +39,7 @@ import {
 import {
   DEFAULT_CURRENT_PAGE,
   DEFAULT_ORDER_DIR,
+  DEFAULT_PER_PAGE,
   DUMMY_ACTION,
   MAX_PER_PAGE,
   TEN,
@@ -50,6 +54,14 @@ export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
+export const REQUEST_SMART_PRESENTATION_REPORT =
+  "REQUEST_SMART_PRESENTATION_REPORT";
+export const RECEIVE_SMART_PRESENTATION_REPORT =
+  "RECEIVE_SMART_PRESENTATION_REPORT";
+export const REQUEST_SMART_PRESENTATION_TRACK_COUNTS =
+  "REQUEST_SMART_PRESENTATION_TRACK_COUNTS";
+export const RECEIVE_SMART_PRESENTATION_TRACK_COUNTS =
+  "RECEIVE_SMART_PRESENTATION_TRACK_COUNTS";
 
 const TIMEOUT = 300; // secs
 
@@ -430,6 +442,429 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
     ...rows
   ]);
 };
+
+const SMART_PRESENTATION_DATE_FORMAT = "MM/DD/YYYY h:mma";
+
+const formatSummitDate = (epoch, summit) =>
+  epoch
+    ? epochToMomentTimeZone(epoch, summit.time_zone_id).format(
+        SMART_PRESENTATION_DATE_FORMAT
+      )
+    : "";
+
+// speakers then the moderator, as the old report listed them
+const getPresentationSpeakers = ({ speakers = [], moderator }) =>
+  [...speakers, moderator].filter(Boolean);
+
+const getSpeakerName = (speaker) =>
+  `${speaker.first_name} ${speaker.last_name}`;
+
+// the old report's selectable columns: what each needs from summit-api and how it reads
+export const SMART_PRESENTATION_COLUMNS = [
+  {
+    key: "start_date",
+    label: "reports.columns.start_date",
+    fields: ["start_date"],
+    value: (e, summit) => formatSummitDate(e.start_date, summit)
+  },
+  {
+    key: "end_date",
+    label: "reports.columns.end_date",
+    fields: ["end_date"],
+    value: (e, summit) => formatSummitDate(e.end_date, summit)
+  },
+  {
+    key: "abstract",
+    label: "reports.columns.abstract",
+    fields: ["description"],
+    value: (e) => htmlToPlainText(e.description)
+  },
+  {
+    key: "social_summary",
+    label: "reports.columns.social_summary",
+    fields: ["social_description"],
+    value: (e) => htmlToPlainText(e.social_description)
+  },
+  {
+    key: "expect_to_learn",
+    label: "reports.columns.expect_to_learn",
+    fields: ["attendees_expected_learnt"],
+    value: (e) => htmlToPlainText(e.attendees_expected_learnt)
+  },
+  {
+    key: "speakers",
+    label: "reports.columns.speakers",
+    speakerFields: ["first_name", "last_name"],
+    value: (e) => getPresentationSpeakers(e).map(getSpeakerName).join(", ")
+  },
+  {
+    key: "speaker_companies",
+    label: "reports.columns.company",
+    speakerFields: ["first_name", "last_name", "company"],
+    speakerExpand: ["affiliations.organization"],
+    speakerRelations: ["affiliations"],
+    value: (e) =>
+      getPresentationSpeakers(e)
+        .filter((s) => getSpeakerCompanies(s))
+        .map((s) => `${getSpeakerName(s)} (${getSpeakerCompanies(s)})`)
+        .join(", ")
+  },
+  {
+    // summit-api's email is the member's, else the registration's; the old report put the registration's first
+    key: "speaker_emails",
+    label: "reports.columns.speaker_emails",
+    speakerFields: ["first_name", "last_name", "email"],
+    value: (e) =>
+      getPresentationSpeakers(e)
+        .filter((s) => s.email)
+        .map((s) => `${getSpeakerName(s)} (${s.email})`)
+        .join(", ")
+  },
+  {
+    // with a member, summit-api's email is the member's
+    key: "member_emails",
+    label: "reports.columns.member_emails",
+    speakerFields: ["first_name", "last_name", "email", "member_id"],
+    value: (e) =>
+      getPresentationSpeakers(e)
+        .filter((s) => s.member_id && s.email)
+        .map((s) => `${getSpeakerName(s)} (${s.email})`)
+        .join(", ")
+  },
+  {
+    key: "track",
+    label: "reports.columns.track",
+    sortable: true,
+    expand: ["track"],
+    relations: ["track.none"],
+    fields: ["track.name"],
+    value: (e) => e.track?.name
+  },
+  {
+    key: "tags",
+    label: "reports.columns.tags",
+    expand: ["tags"],
+    relations: ["tags.none"],
+    fields: ["tags.tag"],
+    value: (e) => (e.tags ?? []).map((t) => t.tag).join(", ")
+  },
+  {
+    key: "type",
+    label: "reports.columns.event_type",
+    sortable: true,
+    expand: ["type"],
+    relations: ["type.none"],
+    fields: ["type.name"],
+    value: (e) => e.type?.name
+  },
+  {
+    key: "head_count",
+    label: "reports.columns.head_count",
+    fields: ["head_count"],
+    value: (e) => e.head_count
+  },
+  {
+    key: "attending_media",
+    label: "reports.columns.attending_media",
+    fields: ["attending_media"],
+    value: (e) => boolToStr(e.attending_media)
+  },
+  {
+    key: "to_record",
+    label: "reports.columns.to_record",
+    fields: ["to_record"],
+    value: (e) => boolToStr(e.to_record)
+  },
+  {
+    key: "status",
+    label: "reports.columns.status",
+    fields: ["status"],
+    value: (e) => e.status
+  },
+  {
+    key: "level",
+    label: "reports.columns.level",
+    fields: ["level"],
+    value: (e) => e.level
+  },
+  {
+    key: "published",
+    label: "reports.columns.published",
+    fields: ["is_published"],
+    value: (e) => boolToStr(e.is_published)
+  },
+  {
+    key: "materials",
+    label: "reports.columns.all_materials",
+    expand: ["media_uploads", "media_uploads.media_upload_type"],
+    relations: ["media_uploads.none", "media_uploads.media_upload_type.none"],
+    fields: ["media_uploads.filename", "media_uploads.media_upload_type.name"],
+    value: (e) =>
+      (e.media_uploads ?? [])
+        .map((m) => `${m.filename} (${m.media_upload_type?.name})`)
+        .join(", ")
+  },
+  {
+    key: "streaming_url",
+    label: "reports.columns.streaming_url",
+    fields: ["streaming_url"],
+    value: (e) => e.streaming_url
+  },
+  {
+    key: "meeting_url",
+    label: "reports.columns.meeting_url",
+    fields: ["meeting_url"],
+    value: (e) => e.meeting_url
+  },
+  {
+    key: "etherpad_link",
+    label: "reports.columns.etherpad_link",
+    fields: ["etherpad_link"],
+    value: (e) => e.etherpad_link
+  },
+  {
+    key: "created",
+    label: "reports.columns.created",
+    sortable: true,
+    fields: ["created"],
+    value: (e, summit) => formatSummitDate(e.created, summit)
+  }
+];
+
+export const getSmartPresentationColumns = (keys) =>
+  SMART_PRESENTATION_COLUMNS.filter((c) => keys.includes(c.key));
+
+// shared by the list, the track counts and the export
+const buildSmartPresentationFilter = (term, trackIds, published, status) => {
+  const filter = ["class_name==Presentation"];
+
+  if (trackIds.length > 0) filter.push(`track_id==${trackIds.join("||")}`);
+  if (published) filter.push(`published==${published}`);
+  // the old "not received" meant no status at all
+  if (status === "received") filter.push("status==Received");
+  if (status === "not_received") filter.push("submission_status==NonReceived");
+  if (term) filter.push(buildPresentationSearchFilter(term));
+
+  return filter;
+};
+
+// only what the shown columns need
+const buildSmartPresentationParams = (
+  term,
+  trackIds,
+  published,
+  status,
+  columns,
+  order,
+  orderDir
+) => {
+  const picked = getSmartPresentationColumns(columns);
+  const collect = (prop) => picked.flatMap((c) => c[prop] ?? []);
+  const unique = (list) => [...new Set(list)];
+  const expand = collect("expand");
+  const relations = ["none", ...collect("relations")];
+  const fields = ["id", "title", ...collect("fields")];
+  const speakerFields = unique(collect("speakerFields"));
+
+  if (speakerFields.length > 0) {
+    const speakerExpand = collect("speakerExpand");
+    const speakerRelations = collect("speakerRelations");
+    ["speakers", "moderator"].forEach((p) => {
+      expand.push(p, ...speakerExpand.map((x) => `${p}.${x}`));
+      relations.push(
+        ...(speakerRelations.length > 0
+          ? speakerRelations.map((r) => `${p}.${r}`)
+          : [`${p}.none`])
+      );
+      fields.push(...speakerFields.map((f) => `${p}.${f}`));
+    });
+  }
+
+  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+  const params = {
+    "filter[]": buildSmartPresentationFilter(term, trackIds, published, status),
+    relations: unique(relations).join(","),
+    fields: unique(fields).join(","),
+    order: `${sign}${order}`
+  };
+
+  if (expand.length > 0) params.expand = unique(expand).join(",");
+
+  return params;
+};
+
+// see sequenced(): search, filters, sort and paging can overlap
+const smartPresentationReportSeq = sequenced();
+
+export const getSmartPresentationReport =
+  (
+    term = "",
+    trackIds = [],
+    published = "",
+    status = "",
+    columns = ["track"],
+    page = DEFAULT_CURRENT_PAGE,
+    perPage = DEFAULT_PER_PAGE,
+    order = "id",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { guardedDispatch } = smartPresentationReportSeq(dispatch);
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_SMART_PRESENTATION_REPORT)({
+        term,
+        trackIds,
+        published,
+        status,
+        columns,
+        order,
+        orderDir,
+        perPage,
+        summitId: currentSummit.id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildSmartPresentationParams(
+        term,
+        trackIds,
+        published,
+        status,
+        columns,
+        order,
+        orderDir
+      ),
+      page,
+      per_page: perPage,
+      access_token: accessToken
+    };
+
+    return getRequest(
+      null,
+      createAction(RECEIVE_SMART_PRESENTATION_REPORT),
+      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`,
+      snackbarErrorHandler
+    )(params)(guardedDispatch)
+      .catch(() => {
+        // a failed load shows no rows, not the previous filters'
+        guardedDispatch(
+          createAction(RECEIVE_SMART_PRESENTATION_REPORT)({
+            response: {
+              current_page: DEFAULT_CURRENT_PAGE,
+              total: 0,
+              data: []
+            }
+          })
+        );
+      })
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// see sequenced(): search and filters can overlap
+const smartPresentationTrackCountsSeq = sequenced();
+
+// summit-api has no per-track counts, so load every matching presentation's track and count them
+export const getSmartPresentationTrackCounts =
+  (term = "", trackIds = [], published = "", status = "") =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { isCurrent, guardedDispatch } =
+      smartPresentationTrackCountsSeq(dispatch);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_SMART_PRESENTATION_TRACK_COUNTS)({
+        summitId: currentSummit.id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      "filter[]": buildSmartPresentationFilter(
+        term,
+        trackIds,
+        published,
+        status
+      ),
+      relations: "none",
+      fields: "id,track_id",
+      access_token: accessToken
+    };
+
+    return fetchAllRows(endpoint, params, guardedDispatch, isCurrent)
+      .then(({ data }) => {
+        guardedDispatch(
+          createAction(RECEIVE_SMART_PRESENTATION_TRACK_COUNTS)({
+            events: data
+          })
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// the page holds one page of rows, so load them all with the shown columns
+export const exportSmartPresentationReport =
+  () => async (dispatch, getState) => {
+    const { currentSummitState, smartPresentationReportState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { term, trackIds, published, status, columns, order, orderDir } =
+      smartPresentationReportState;
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+
+    dispatch(startLoading());
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildSmartPresentationParams(
+        term,
+        trackIds,
+        published,
+        status,
+        columns,
+        order,
+        orderDir
+      ),
+      access_token: accessToken
+    };
+
+    return fetchAllRows(endpoint, params, dispatch, () => true)
+      .then(({ data }) => {
+        if (data.length === 0) return;
+
+        const picked = getSmartPresentationColumns(columns);
+        const header = [
+          T.translate("reports.columns.event_id"),
+          T.translate("reports.columns.title"),
+          ...picked.map((c) => T.translate(c.label))
+        ];
+        const rows = data.map((e) => [
+          e.id,
+          e.title,
+          ...picked.map((c) => c.value(e, currentSummit))
+        ]);
+
+        downloadCSV(`${currentSummit.id}-presentation-report.csv`, [
+          header,
+          ...rows
+        ]);
+      })
+      .catch(() => {})
+      .finally(() => {
+        dispatch(stopLoading());
+      });
+  };
 
 export const flattenData = (data) => {
   const flatData = [];
