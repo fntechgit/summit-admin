@@ -23,7 +23,6 @@ import {
   authErrorHandler,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
-import moment from "moment-timezone";
 import { getAccessTokenSafely } from "../utils/methods";
 import { DEFAULT_PER_PAGE } from "../utils/constants";
 
@@ -110,22 +109,11 @@ export const getMembersForEventCSV = (event) => async (dispatch, getState) => {
   const accessToken = await getAccessTokenSafely();
   const { currentSummit } = currentSummitState;
 
-  const momentStartDate = moment(event.startDate).tz(
-    currentSummit.time_zone_id
-  );
-  const momentEndDate = moment(event.endDate).tz(currentSummit.time_zone_id);
-
-  const date = momentStartDate.format("dddd Do");
-  const time = `${momentStartDate.format("h:mm a")} - ${momentEndDate.format(
-    "h:mm a"
-  )}`;
-  const roomName =
-    event.location && event.location.venueroom
-      ? event.location.venueroom.name
-      : "N/A";
+  // a room report row: day and time are already in the summit's time zone
+  const roomName = event.location?.name ?? "N/A";
 
   const filename = `Room ${roomName}-Event ${event.id}-Attendees.csv`;
-  const header = `Room "${roomName}",${date},${time},"${event.title}"`;
+  const header = `Room "${roomName}",${event.day},${event.time},"${event.title}"`;
 
   dispatch(startLoading());
 

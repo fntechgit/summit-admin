@@ -10,9 +10,13 @@ import {
 import * as methods from "../../utils/methods";
 import {
   exportRoomManifestReport,
+  exportRoomReport,
   getRoomManifestReport,
+  getRoomReport,
   RECEIVE_ROOM_MANIFEST_REPORT,
-  REQUEST_ROOM_MANIFEST_REPORT
+  RECEIVE_ROOM_REPORT,
+  REQUEST_ROOM_MANIFEST_REPORT,
+  REQUEST_ROOM_REPORT
 } from "../report-actions";
 
 jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
@@ -219,6 +223,199 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-room-manifest-report.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("loads the filtered events with each one's schedule count, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const eventParams = [];
+    const countFilters = [];
+    let releaseStale;
+    getRequest.mockImplementation((req, rec, endpoint) => (params) => () => {
+      if (endpoint.endsWith("/members")) {
+        const [filter] = params["filter[]"];
+        countFilters.push(filter);
+        const eventId = Number(filter.split("==")[1]);
+        return Promise.resolve({ response: { total: eventId * 10 } });
+      }
+      eventParams.push(params);
+      if (eventParams.length === 1) {
+        return new Promise((resolve) => {
+          releaseStale = () =>
+            resolve({ response: { last_page: 1, data: [{ id: 99 }] } });
+        });
+      }
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: 5 }, { id: 6 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    const stalePromise = store.dispatch(getRoomReport());
+    expect(store.getActions().map((a) => a.type)).toEqual([
+      START_LOADING,
+      REQUEST_ROOM_REPORT
+    ]);
+    await flushPromises();
+
+    await store.dispatch(getRoomReport("ann", [3], [7, 8], [2], "title", -1));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(eventParams[1]).toMatchObject({
+      "filter[]": [
+        "published==1",
+        "track_id==3",
+        "location_id==7||8",
+        "title=@ann,abstract=@ann,speaker=@ann,speaker_email=@ann",
+        "event_type_id==2"
+      ],
+      order: "-title,+start_date"
+    });
+    expect(countFilters).toEqual([
+      "schedule_event_id==5",
+      "schedule_event_id==6"
+    ]);
+    const actions = store.getActions();
+    const receives = actions.filter((a) => a.type === RECEIVE_ROOM_REPORT);
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.events).toEqual([
+      { id: 5, scheduled: 50 },
+      { id: 6, scheduled: 60 }
+    ]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("blanks only the failed schedule counts and shows one incomplete warning", async () => {
+    getRequest.mockImplementation((req, rec, endpoint) => (params) => () => {
+      if (endpoint.endsWith("/members")) {
+        return params["filter[]"][0] === "schedule_event_id==5"
+          ? Promise.resolve({ response: { total: 4 } })
+          : Promise.reject();
+      }
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: 5 }, { id: 6 }, { id: 7 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    await store.dispatch(getRoomReport());
+
+    const actions = store.getActions();
+    const receive = actions.find((a) => a.type === RECEIVE_ROOM_REPORT);
+    expect(receive.payload.events).toEqual([
+      { id: 5, scheduled: 4 },
+      { id: 6, scheduled: null },
+      { id: 7, scheduled: null }
+    ]);
+    const warnings = actions.filter((a) => a.payload?.type === "warning");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].payload.html).toBe("reports.scheduled_incomplete");
+  });
+
+  it("doesn't show the incomplete warning over an auth error", async () => {
+    getRequest.mockImplementation((req, rec, endpoint) => () => () => {
+      if (endpoint.endsWith("/members"))
+        // eslint-disable-next-line prefer-promise-reject-errors
+        return Promise.reject({ err: { status: 403 } });
+      return Promise.resolve({
+        response: { last_page: 1, data: [{ id: 5 }] }
+      });
+    });
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1, time_zone_id: "UTC" } }
+    });
+    await store.dispatch(getRoomReport());
+
+    const warnings = store
+      .getActions()
+      .filter((a) => a.payload?.type === "warning");
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("exports one row per loaded event, blank where a value is missing", () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      roomReportState: {
+        events: [
+          {
+            id: 1,
+            day: "Tuesday 13th",
+            start_date: 1791903600,
+            time: "10:00 am - 11:00 am",
+            title: "Keynote",
+            track: { code: "KEY" },
+            location: { name: "Room A", capacity: 50, venue: { name: "Hall" } },
+            speakers: [{ id: 3 }, { id: 4 }],
+            scheduled: 12,
+            attendance_count: 30
+          },
+          {
+            id: 2,
+            day: "Wednesday 14th",
+            start_date: 1791988200,
+            time: "9:30 am - 10:30 am",
+            title: "Lunch",
+            attendance_count: 0,
+            scheduled: null
+          }
+        ]
+      }
+    });
+
+    store.dispatch(exportRoomReport());
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.date",
+        "reports.columns.event_id",
+        "reports.columns.time",
+        "reports.columns.code",
+        "reports.columns.event",
+        "reports.columns.room",
+        "reports.columns.venue",
+        "reports.columns.capacity",
+        "reports.columns.speakers",
+        "reports.columns.scheduled",
+        "reports.columns.total_entries"
+      ],
+      [
+        "Tuesday 13th",
+        1,
+        "10:00 am - 11:00 am",
+        "KEY",
+        "Keynote",
+        "Room A",
+        "Hall",
+        50,
+        2,
+        12,
+        30
+      ],
+      [
+        "Wednesday 14th",
+        2,
+        "9:30 am - 10:30 am",
+        undefined,
+        "Lunch",
+        undefined,
+        undefined,
+        undefined,
+        0,
+        null,
+        0
+      ]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-room-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );

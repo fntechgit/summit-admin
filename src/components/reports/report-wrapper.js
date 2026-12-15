@@ -3,8 +3,8 @@ import { connect } from "react-redux";
 import { compose } from "redux";
 import { Breadcrumb } from "react-breadcrumbs";
 import { Pagination } from "react-bootstrap";
-import AjaxLoader from "openstack-uicore-foundation/lib/components/ajaxloader"
-import Dropdown from "openstack-uicore-foundation/lib/components/inputs/dropdown"
+import AjaxLoader from "openstack-uicore-foundation/lib/components/ajaxloader";
+import Dropdown from "openstack-uicore-foundation/lib/components/inputs/dropdown";
 import FreeTextSearch from "openstack-uicore-foundation/lib/components/free-text-search";
 import T from "i18n-react/dist/i18n-react";
 import {
@@ -13,7 +13,6 @@ import {
   getMetricRaw
 } from "../../actions/report-actions";
 import FragmentParser from "../../utils/fragmen-parser";
-import { getMembersForEventCSV } from "../../actions/member-actions";
 import {
   TrackFilter,
   TypeFilter,
@@ -543,7 +542,6 @@ const composedReportWrapper = compose(
   connect(mapStateToProps, {
     getReport,
     exportReport,
-    getMembersForEventCSV,
     getMetricRaw,
     getOrderExtraQuestions,
     getBadgeFeatures

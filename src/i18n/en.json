@@ -2208,6 +2208,8 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
+    "download_attendees": "Download attendee list",
+    "scheduled_incomplete": "Couldn't load the Scheduled count for {count} events. Those cells are blank.",
     "columns": {
       "title": "Title",
       "event_id": "Event Id",
@@ -2223,13 +2225,19 @@
       "session_type": "Session Type",
       "materials": "Presentation Materials",
       "moderator": "Moderator",
-      "speaker": "Speaker {number}"
+      "speaker": "Speaker {number}",
+      "code": "Code",
+      "event": "Event",
+      "scheduled": "Scheduled",
+      "total_entries": "Total entries"
     },
     "filters": {
       "tracks": "Tracks",
       "all_tracks": "All tracks",
       "rooms": "Rooms",
-      "all_rooms": "All rooms"
+      "all_rooms": "All rooms",
+      "types": "Types",
+      "all_types": "All types"
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",

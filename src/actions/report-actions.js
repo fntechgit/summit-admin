@@ -20,6 +20,7 @@ import {
   fetchResponseHandler,
   fetchErrorHandler,
   downloadFileByContent,
+  setSnackbarMessage,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
 import pLimit from "p-limit";
@@ -37,6 +38,9 @@ import {
   DEFAULT_CURRENT_PAGE,
   DEFAULT_ORDER_DIR,
   DUMMY_ACTION,
+  ERROR_CODE_401,
+  ERROR_CODE_403,
+  FIVE_PER_PAGE,
   MAX_PER_PAGE,
   TEN,
   TWO
@@ -50,6 +54,8 @@ export const RESET_EXPORT_REPORT = "RESET_EXPORT_REPORT";
 export const LOADING_EXPORT_REPORT = "LOADING_EXPORT_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
+export const REQUEST_ROOM_REPORT = "REQUEST_ROOM_REPORT";
+export const RECEIVE_ROOM_REPORT = "RECEIVE_ROOM_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -271,6 +277,23 @@ export const getRoomManifestSpeaker = (speaker) =>
         .join("\n")
     : "";
 
+// the track, room and search filters both room reports offer
+const buildRoomFilters = (term, trackIds, roomIds) => {
+  const filter = [];
+  if (trackIds.length > 0) filter.push(`track_id==${trackIds.join("||")}`);
+  if (roomIds.length > 0) filter.push(`location_id==${roomIds.join("||")}`);
+  if (term) filter.push(buildPresentationSearchFilter(term));
+  return filter;
+};
+
+// within a title or room, sessions stay in time order
+const buildRoomOrder = (order, orderDir) => {
+  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+  return order === "start_date"
+    ? `${sign}start_date`
+    : `${sign}${order},+start_date`;
+};
+
 const buildRoomManifestReportParams = (
   term,
   trackIds,
@@ -278,7 +301,6 @@ const buildRoomManifestReportParams = (
   order,
   orderDir
 ) => {
-  const filter = ["published==1", "class_name==Presentation"];
   const speakerFields = [
     "first_name",
     "last_name",
@@ -287,7 +309,13 @@ const buildRoomManifestReportParams = (
     "email",
     "phone_number"
   ];
-  const params = {
+  return {
+    "filter[]": [
+      "published==1",
+      "class_name==Presentation",
+      ...buildRoomFilters(term, trackIds, roomIds)
+    ],
+    order: buildRoomOrder(order, orderDir),
     expand: [
       "type,location,location.venue,media_uploads",
       "speakers,speakers.affiliations.organization",
@@ -305,21 +333,6 @@ const buildRoomManifestReportParams = (
       ...speakerFields.map((f) => `moderator.${f}`)
     ].join(",")
   };
-
-  if (trackIds.length > 0) filter.push(`track_id==${trackIds.join("||")}`);
-  if (roomIds.length > 0) filter.push(`location_id==${roomIds.join("||")}`);
-  if (term) filter.push(buildPresentationSearchFilter(term));
-
-  params["filter[]"] = filter;
-
-  // within a title or room, sessions stay in time order
-  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
-  params.order =
-    order === "start_date"
-      ? `${sign}start_date`
-      : `${sign}${order},+start_date`;
-
-  return params;
 };
 
 // see sequenced(): search, sort and filters can overlap
@@ -431,6 +444,164 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
   ]);
 };
 
+const isAuthError = (err) =>
+  err?.status === ERROR_CODE_401 || err?.status === ERROR_CODE_403;
+
+// auth errors still send the user to log in; other failures become one warning
+const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
+  if (isAuthError(err)) {
+    snackbarErrorHandler(err, res)(dispatch, state);
+  }
+};
+
+// see sequenced(): search, sort and filters can overlap
+const roomReportSeq = sequenced();
+
+// summit-api has no schedule count on events, so ask the members route once per event
+export const getRoomReport =
+  (
+    term = "",
+    trackIds = [],
+    roomIds = [],
+    typeIds = [],
+    order = "start_date",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { isCurrent, guardedDispatch } = roomReportSeq(dispatch);
+    const summitEndpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}`;
+    const limit = pLimit(TEN);
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_ROOM_REPORT)({
+        term,
+        trackIds,
+        roomIds,
+        typeIds,
+        order,
+        orderDir,
+        summitTZ: currentSummit.time_zone_id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const filter = [
+      "published==1",
+      ...buildRoomFilters(term, trackIds, roomIds)
+    ];
+    if (typeIds.length > 0) filter.push(`event_type_id==${typeIds.join("||")}`);
+    const params = {
+      "filter[]": filter,
+      order: buildRoomOrder(order, orderDir),
+      expand: "track,location,location.venue,speakers",
+      relations:
+        "none,track.none,location.none,location.venue.none,speakers.none",
+      fields: [
+        "id,title,start_date,end_date,attendance_count,track.code",
+        "location.name,location.capacity,location.venue.name,speakers.id"
+      ].join(","),
+      access_token: accessToken
+    };
+    // only the total is read, so ask for the smallest page
+    const fetchScheduledCount = (event) =>
+      getRequest(
+        null,
+        createAction(DUMMY_ACTION),
+        `${summitEndpoint}/members`,
+        authOnlyErrorHandler
+      )({
+        "filter[]": [`schedule_event_id==${event.id}`],
+        fields: "id",
+        relations: "none",
+        per_page: FIVE_PER_PAGE,
+        access_token: accessToken
+      })(guardedDispatch).then(({ response }) => response.total);
+
+    return fetchAllRows(
+      `${summitEndpoint}/events`,
+      params,
+      guardedDispatch,
+      isCurrent
+    )
+      .then(({ data }) =>
+        Promise.all(
+          data.map((event) =>
+            limit(() =>
+              isCurrent()
+                ? fetchScheduledCount(event)
+                    // one failed count only blanks its own cell; null marks it,
+                    // unless it's an auth error, which already showed its own message
+                    .catch((e) => (isAuthError(e?.err) ? undefined : null))
+                    .then((scheduled) => ({ ...event, scheduled }))
+                : Promise.resolve(event)
+            )
+          )
+        )
+      )
+      .then((events) => {
+        const failedCount = events.filter((e) => e.scheduled === null).length;
+
+        guardedDispatch(createAction(RECEIVE_ROOM_REPORT)({ events }));
+        if (failedCount > 0) {
+          guardedDispatch(
+            setSnackbarMessage({
+              html: T.translate("reports.scheduled_incomplete", {
+                count: failedCount
+              }),
+              type: "warning"
+            })
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// the page already holds every row, so build the file from state
+export const exportRoomReport = () => (dispatch, getState) => {
+  const { currentSummitState, roomReportState } = getState();
+  const { currentSummit } = currentSummitState;
+  const { events } = roomReportState;
+
+  if (events.length === 0) return;
+
+  const header = [
+    T.translate("reports.columns.date"),
+    T.translate("reports.columns.event_id"),
+    T.translate("reports.columns.time"),
+    T.translate("reports.columns.code"),
+    T.translate("reports.columns.event"),
+    T.translate("reports.columns.room"),
+    T.translate("reports.columns.venue"),
+    T.translate("reports.columns.capacity"),
+    T.translate("reports.columns.speakers"),
+    T.translate("reports.columns.scheduled"),
+    T.translate("reports.columns.total_entries")
+  ];
+  // same day order as the page
+  const rows = Object.values(groupByDate(events, "day", "start_date"))
+    .flat()
+    .map((e) => [
+      e.day,
+      e.id,
+      e.time,
+      e.track?.code,
+      e.title,
+      e.location?.name,
+      e.location?.venue?.name,
+      e.location?.capacity,
+      e.speakers?.length ?? 0,
+      e.scheduled,
+      e.attendance_count
+    ]);
+
+  downloadCSV(`${currentSummit.id}-room-report.csv`, [header, ...rows]);
+};
 export const flattenData = (data) => {
   const flatData = [];
   const rawData = JSON.parse(JSON.stringify(data));
