@@ -2208,8 +2208,11 @@
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
+    "tags_count": "Tags ({count})",
     "columns": {
       "title": "Title",
+      "tag": "Tag",
+      "count": "Count",
       "event_id": "Event Id",
       "speakers": "Speakers",
       "att_media": "Att. Media",
@@ -2233,6 +2236,7 @@
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
+      "search_tags": "Search by Tag",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
       "selection_plan": "Filter by Selection Plan"
