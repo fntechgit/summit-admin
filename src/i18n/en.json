@@ -2269,7 +2269,8 @@
       "speaker": "Speaker",
       "moderator": "Moderator"
     },
-    "speakers_count": "Speakers ({count})"
+    "speakers_count": "Speakers ({count})",
+    "speaker_details_incomplete": "Couldn't load some speaker details. Those cells are blank."
   },
   "badge_type_list": {
     "badge_types": "Badge Types",

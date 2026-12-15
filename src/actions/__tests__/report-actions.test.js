@@ -320,7 +320,7 @@ describe("report actions", () => {
         relations:
           "all_presentations,all_moderated_presentations,summit_assistance",
         fields: "id,first_name,last_name,email,member_id",
-        order: "-full_name",
+        order: "-full_name,+id",
         page: 2,
         per_page: 50,
         access_token: "TOKEN"
@@ -390,6 +390,90 @@ describe("report actions", () => {
       expect(receive.payload.response.data).toEqual([
         expect.objectContaining({ id: 1, registered: undefined })
       ]);
+    });
+
+    it("blanks only a failed lookup chunk's speakers, warns once, and keeps a literal + in emails", async () => {
+      // 51 speakers with a member make two attendee chunks; the second also holds a member-less one
+      const speakers = Array.from({ length: 51 }, (_, i) => i + 1).map(
+        (id) => ({
+          id,
+          member_id: id,
+          all_presentations: [],
+          all_moderated_presentations: []
+        })
+      );
+      const sent = mockRoutes({
+        speakers: () =>
+          page([
+            ...speakers,
+            {
+              id: 52,
+              email: "bo+cfp@test.com",
+              all_presentations: [],
+              all_moderated_presentations: []
+            }
+          ]),
+        attendees: (params) =>
+          params["filter[]"][0].startsWith("member_id==1||")
+            ? page([{ member_id: 1, email: "a@test.com", ticket_types: [5] }])
+            : Promise.reject(new Error("500"))
+      });
+      const store = mockStore({
+        currentSummitState: { currentSummit: { id: 1 } }
+      });
+
+      await store.dispatch(getSmartSpeakerReport());
+
+      expect(sent.filter((s) => s.route === "attendees")[1].params).toEqual(
+        expect.objectContaining({
+          "filter[]": ["member_id==51,email==bo%2Bcfp@test.com"]
+        })
+      );
+      const rows = store
+        .getActions()
+        .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT).payload
+        .response.data;
+      expect(rows.map((r) => r.registered)).toEqual([
+        true,
+        ...Array(49).fill(false),
+        undefined,
+        undefined
+      ]);
+      expect(
+        store.getActions().filter((a) => a.type === "SET_SNACKBAR_MESSAGE")
+      ).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            html: "reports.speaker_details_incomplete",
+            type: "warning"
+          })
+        })
+      ]);
+    });
+
+    it("adds no incomplete warning for an auth error, which shows its own", async () => {
+      mockRoutes({
+        speakers: () =>
+          page([
+            {
+              id: 1,
+              member_id: 11,
+              all_presentations: [],
+              all_moderated_presentations: []
+            }
+          ]),
+        // eslint-disable-next-line prefer-promise-reject-errors
+        attendees: () => Promise.reject({ err: { status: 403 } })
+      });
+      const store = mockStore({
+        currentSummitState: { currentSummit: { id: 1 } }
+      });
+
+      await store.dispatch(getSmartSpeakerReport());
+
+      expect(
+        store.getActions().filter((a) => a.type === "SET_SNACKBAR_MESSAGE")
+      ).toEqual([]);
     });
 
     it("clears the rows when the speakers fail to load", async () => {

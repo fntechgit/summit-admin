@@ -20,13 +20,15 @@ import {
   fetchResponseHandler,
   fetchErrorHandler,
   downloadFileByContent,
+  // unlike the methods.js copy, it keeps a literal + (summit-api decodes filters twice)
+  escapeFilterValue,
+  setSnackbarMessage,
   snackbarErrorHandler
 } from "openstack-uicore-foundation/lib/utils/actions";
 import pLimit from "p-limit";
 import T from "i18n-react/dist/i18n-react";
 import {
   boolToStr,
-  escapeFilterValue,
   getAccessTokenSafely,
   groupByDate,
   htmlToPlainText,
@@ -40,6 +42,8 @@ import {
   DEFAULT_ORDER_DIR,
   DEFAULT_PER_PAGE,
   DUMMY_ACTION,
+  ERROR_CODE_401,
+  ERROR_CODE_403,
   FIFTY_PER_PAGE,
   MAX_PER_PAGE,
   TEN,
@@ -215,14 +219,20 @@ const downloadCSV = (filename, rows) =>
   );
 
 // every row of an unpaged report: page 1, then the rest in parallel
-const fetchAllRows = (endpoint, params, guardedDispatch, isCurrent) => {
+const fetchAllRows = (
+  endpoint,
+  params,
+  guardedDispatch,
+  isCurrent,
+  errorHandler = snackbarErrorHandler
+) => {
   const limit = pLimit(TEN);
   const fetchPage = (page) =>
     getRequest(
       null,
       createAction(DUMMY_ACTION),
       endpoint,
-      snackbarErrorHandler
+      errorHandler
     )({ ...params, per_page: MAX_PER_PAGE, page })(guardedDispatch);
 
   return fetchPage(DEFAULT_CURRENT_PAGE).then(({ response }) => {
@@ -674,7 +684,8 @@ const buildSmartSpeakerReportParams = (
       "id,first_name,last_name,email,member_id",
       ...collect("fields")
     ]).join(","),
-    order: `${sign}${order}`
+    // ties need a fixed order, or a row can repeat or go missing across pages
+    order: order === "id" ? `${sign}id` : `${sign}${order},+id`
   };
 
   if (filter.length > 0) params["filter[]"] = filter;
@@ -683,7 +694,18 @@ const buildSmartSpeakerReportParams = (
   return params;
 };
 
-// a filter per FIFTY_PER_PAGE items keeps each lookup URL short
+const isAuthError = (err) =>
+  err?.status === ERROR_CODE_401 || err?.status === ERROR_CODE_403;
+
+// auth errors still send the user to log in; other failures become one warning
+const authOnlyErrorHandler = (err, res) => (dispatch, state) => {
+  if (isAuthError(err)) {
+    snackbarErrorHandler(err, res)(dispatch, state);
+  }
+};
+
+// a filter per FIFTY_PER_PAGE items keeps each lookup URL short.
+// a failed chunk loses only its own rows: data is null for it
 const fetchInChunks = (
   endpoint,
   params,
@@ -706,11 +728,18 @@ const fetchInChunks = (
           endpoint,
           { ...params, "filter[]": [filterFor(chunk)] },
           guardedDispatch,
-          isCurrent
+          isCurrent,
+          authOnlyErrorHandler
         )
+          .then(({ data }) => ({ chunk, data }))
+          .catch((e) => ({
+            chunk,
+            data: null,
+            authError: isAuthError(e?.err)
+          }))
       )
     )
-  ).then((responses) => responses.flatMap((r) => r.data));
+  );
 };
 
 // attendees by member, or by email for speakers without one, as the old report matched them
@@ -729,7 +758,8 @@ const buildSpeakerAttendeeFilter = (speakers) => {
 };
 
 // summit-api's speakers have no paid-ticket flag and no titles for unpublished presentations,
-// so look both up for the loaded speakers. a failed lookup leaves its cells blank
+// so look both up for the loaded speakers. a failed lookup leaves its own cells blank
+// and counts in failedCount, unless it was an auth error, which showed its own message
 const addSmartSpeakerDetails = (
   speakers,
   summitId,
@@ -765,7 +795,7 @@ const addSmartSpeakerDetails = (
       buildSpeakerAttendeeFilter,
       guardedDispatch,
       isCurrent
-    ).catch(() => null),
+    ),
     fetchInChunks(
       `${endpoint}/events`,
       {
@@ -777,9 +807,18 @@ const addSmartSpeakerDetails = (
       (ids) => `id==${ids.join("||")}`,
       guardedDispatch,
       isCurrent
-    ).catch(() => null)
-  ]).then(([attendees, events]) => {
-    const eventsById = Object.fromEntries((events ?? []).map((e) => [e.id, e]));
+    )
+  ]).then(([attendeeChunks, eventChunks]) => {
+    const attendees = attendeeChunks.flatMap((c) => c.data ?? []);
+    const unknownRegistration = new Set(
+      attendeeChunks.filter((c) => !c.data).flatMap((c) => c.chunk)
+    );
+    const eventsById = Object.fromEntries(
+      eventChunks.flatMap((c) => c.data ?? []).map((e) => [e.id, e])
+    );
+    const failedCount = [...attendeeChunks, ...eventChunks].filter(
+      (c) => !c.data && !c.authError
+    ).length;
     const toEvents = (ids = []) =>
       ids.map((id) => eventsById[id]).filter(Boolean);
     // ticket_types only lists paid, active tickets
@@ -792,14 +831,23 @@ const addSmartSpeakerDetails = (
             : a.email?.toLowerCase() === speaker.email?.toLowerCase())
       );
 
-    return speakers.map((s) => ({
-      ...s,
-      registered: attendees ? isRegistered(s) : undefined,
-      presentations: toEvents(s.all_presentations),
-      moderatedPresentations: toEvents(s.all_moderated_presentations)
-    }));
+    return {
+      speakers: speakers.map((s) => ({
+        ...s,
+        registered: unknownRegistration.has(s) ? undefined : isRegistered(s),
+        presentations: toEvents(s.all_presentations),
+        moderatedPresentations: toEvents(s.all_moderated_presentations)
+      })),
+      failedCount
+    };
   });
 };
+
+const smartSpeakerIncompleteWarning = () =>
+  setSnackbarMessage({
+    html: T.translate("reports.speaker_details_incomplete"),
+    type: "warning"
+  });
 
 // see sequenced(): search, filters, sort and paging can overlap
 const smartSpeakerReportSeq = sequenced();
@@ -869,12 +917,13 @@ export const getSmartSpeakerReport =
           accessToken,
           guardedDispatch,
           isCurrent
-        ).then((speakers) => {
+        ).then(({ speakers, failedCount }) => {
           guardedDispatch(
             createAction(RECEIVE_SMART_SPEAKER_REPORT)({
               response: { ...response, data: speakers }
             })
           );
+          if (failedCount > 0) guardedDispatch(smartSpeakerIncompleteWarning());
         })
       )
       .catch(() => {
@@ -942,8 +991,9 @@ export const exportSmartSpeakerReport = () => async (dispatch, getState) => {
         () => true
       )
     )
-    .then((speakers) => {
+    .then(({ speakers, failedCount }) => {
       if (speakers.length === 0) return;
+      if (failedCount > 0) dispatch(smartSpeakerIncompleteWarning());
 
       const shown = [
         ...SMART_SPEAKER_FIXED_COLUMNS,
