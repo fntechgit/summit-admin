@@ -251,38 +251,17 @@ describe("report actions", () => {
         }
       });
 
-    it("asks only for what the shown columns need, then looks up paid tickets and presentations for the loaded speakers", async () => {
+    it("asks only for what the shown columns need, with presentations from the expand", async () => {
       const sent = mockRoutes({
         speakers: () =>
           page([
-            {
-              id: 1,
-              first_name: "Ann",
-              last_name: "Lee",
-              email: "ann@test.com",
-              member_id: 11,
-              all_presentations: [100],
-              all_moderated_presentations: [101]
-            },
-            {
-              id: 2,
-              first_name: "Bo",
-              last_name: "Kim",
-              email: "bo@test.com",
-              member_id: null,
-              all_presentations: [],
-              all_moderated_presentations: [100]
-            }
+            { id: 1, email: "ann@test.com", member_id: 11 },
+            { id: 2, email: "bo@test.com", member_id: null }
           ]),
         attendees: () =>
           page([
             { id: 5, member_id: 11, email: "a@x.com", ticket_types: [] },
             { id: 6, member_id: null, email: "BO@test.com", ticket_types: [{}] }
-          ]),
-        events: () =>
-          page([
-            { id: 100, title: "Keynote" },
-            { id: 101, title: "Panel" }
           ])
       });
       const store = mockStore({
@@ -304,11 +283,7 @@ describe("report actions", () => {
         )
       );
 
-      expect(sent.map((s) => s.route)).toEqual([
-        "speakers",
-        "attendees",
-        "events"
-      ]);
+      expect(sent.map((s) => s.route)).toEqual(["speakers", "attendees"]);
       expect(sent[0].params).toEqual({
         "filter[]": [
           "last_name=@ann,email=@ann,presentations_title=@ann",
@@ -318,8 +293,10 @@ describe("report actions", () => {
           "has_published_presentations==true"
         ],
         relations:
-          "all_presentations,all_moderated_presentations,summit_assistance",
-        fields: "id,first_name,last_name,email,member_id",
+          "all_presentations,all_moderated_presentations,summit_assistance,presentations.none",
+        fields:
+          "id,first_name,last_name,email,member_id,presentations.id,presentations.title",
+        expand: "presentations",
         order: "-full_name,+id",
         page: 2,
         per_page: 50,
@@ -330,47 +307,16 @@ describe("report actions", () => {
         relations: "ticket_types",
         fields: "id,member_id,email"
       });
-      expect(sent[2].params).toMatchObject({
-        "filter[]": ["id==100||101"],
-        relations: "none",
-        fields: "id,title"
-      });
-      const receive = store
-        .getActions()
-        .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT);
       expect(
-        receive.payload.response.data.map((s) => ({
-          id: s.id,
-          registered: s.registered,
-          presentations: s.presentations.map((p) => p.title),
-          moderated: s.moderatedPresentations.map((p) => p.title)
-        }))
-      ).toEqual([
-        {
-          id: 1,
-          registered: false,
-          presentations: ["Keynote"],
-          moderated: ["Panel"]
-        },
-        { id: 2, registered: true, presentations: [], moderated: ["Keynote"] }
-      ]);
+        store
+          .getActions()
+          .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT)
+          .payload.response.data.map((s) => s.registered)
+      ).toEqual([false, true]);
     });
 
-    it("keeps the rows with a blank registration when its lookup fails, and keeps rejected speakers when only on schedule", async () => {
-      const sent = mockRoutes({
-        speakers: () =>
-          page([
-            {
-              id: 1,
-              first_name: "Ann",
-              last_name: "Lee",
-              member_id: 11,
-              all_presentations: [100],
-              all_moderated_presentations: []
-            }
-          ]),
-        attendees: () => Promise.reject(new Error("500"))
-      });
+    it("keeps rejected speakers when only on schedule, and expands nothing without presentation columns", async () => {
+      const sent = mockRoutes({ speakers: () => page([]) });
       const store = mockStore({
         currentSummitState: { currentSummit: { id: 1 } }
       });
@@ -379,17 +325,12 @@ describe("report actions", () => {
         getSmartSpeakerReport("", [], [], ["rejected"], true)
       );
 
-      // no presentation column shown, so no presentations lookup
-      expect(sent.map((s) => s.route)).toEqual(["speakers", "attendees"]);
-      expect(sent[0].params["filter[]"]).toEqual([
-        "has_rejected_presentations==true"
-      ]);
-      const receive = store
-        .getActions()
-        .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT);
-      expect(receive.payload.response.data).toEqual([
-        expect.objectContaining({ id: 1, registered: undefined })
-      ]);
+      expect(sent[0].params).toMatchObject({
+        "filter[]": ["has_rejected_presentations==true"],
+        relations: "all_presentations,all_moderated_presentations",
+        fields: "id,first_name,last_name,email,member_id"
+      });
+      expect(sent[0].params).not.toHaveProperty("expand");
     });
 
     it("blanks only a failed lookup chunk's speakers, warns once, and keeps a literal + in emails", async () => {
@@ -519,7 +460,22 @@ describe("report actions", () => {
                         organization: { name: "Old" }
                       }
                     ],
-                    all_presentations: [100, 102],
+                    all_presentations: [
+                      {
+                        id: 100,
+                        title: "Keynote",
+                        selection_plan_id: 5,
+                        status: "Accepted",
+                        is_published: true
+                      },
+                      {
+                        id: 102,
+                        title: "Demo",
+                        selection_plan_id: 6,
+                        status: "Not Submitted",
+                        is_published: false
+                      }
+                    ],
                     all_moderated_presentations: []
                   }
                 ],
@@ -535,35 +491,19 @@ describe("report actions", () => {
                   title: "Host",
                   affiliations: [],
                   all_presentations: [],
-                  all_moderated_presentations: [101]
+                  all_moderated_presentations: [
+                    {
+                      id: 101,
+                      title: "Panel",
+                      selection_plan_id: 6,
+                      status: "Received",
+                      is_published: false
+                    }
+                  ]
                 }
               ]),
         attendees: () =>
-          page([{ id: 6, member_id: 12, ticket_types: [{ type_id: 1 }] }]),
-        events: () =>
-          page([
-            {
-              id: 100,
-              title: "Keynote",
-              selection_plan_id: 5,
-              status: "Accepted",
-              is_published: true
-            },
-            {
-              id: 102,
-              title: "Demo",
-              selection_plan_id: 5,
-              status: "Not Submitted",
-              is_published: false
-            },
-            {
-              id: 101,
-              title: "Panel",
-              selection_plan_id: 6,
-              status: "Received",
-              is_published: false
-            }
-          ])
+          page([{ id: 6, member_id: 12, ticket_types: [{ type_id: 1 }] }])
       });
       const store = mockStore({
         currentSummitState: {
@@ -595,9 +535,15 @@ describe("report actions", () => {
 
       await store.dispatch(exportSmartSpeakerReport());
 
-      expect(sent.find((s) => s.route === "events").params).toMatchObject({
-        "filter[]": ["id==100||102||101"],
-        fields: "id,title,selection_plan_id,status,is_published"
+      expect(sent.map((s) => s.route)).toEqual([
+        "speakers",
+        "speakers",
+        "attendees"
+      ]);
+      expect(sent[0].params).toMatchObject({
+        expand: "affiliations.organization,presentations",
+        fields:
+          "id,first_name,last_name,email,member_id,company,title,presentations.id,presentations.title,presentations.selection_plan_id,presentations.status,presentations.is_published"
       });
       expect(toCSVSpy).toHaveBeenCalledWith([
         [
@@ -618,9 +564,9 @@ describe("report actions", () => {
           "No",
           "Acme",
           "CTO",
-          "Keynote, Demo",
-          "CFP",
-          "accepted (100), nonreceived (102)"
+          "Keynote || Demo",
+          "CFP || Panels",
+          "accepted (100)||nonreceived (102)"
         ],
         [
           2,

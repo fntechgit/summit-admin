@@ -459,9 +459,9 @@ const getSpeakerRole = (speaker) =>
     .join(" / ");
 
 // the old report's names: published is accepted, else received or not
-const getSubmissionStatus = (event) => {
-  if (event.is_published) return "accepted";
-  return event.status === "Received" ? "received" : "nonreceived";
+const getSubmissionStatus = (presentation) => {
+  if (presentation.is_published) return "accepted";
+  return presentation.status === "Received" ? "received" : "nonreceived";
 };
 
 // the old status columns: one "status (presentation id)" per presentation
@@ -469,7 +469,9 @@ const listPresentationStatuses = (presentations, getStatus) =>
   presentations
     .filter((p) => getStatus(p))
     .map((p) => `${getStatus(p)} (${p.id})`)
-    .join(", ");
+    .join("||");
+
+const unique = (list) => [...new Set(list)];
 
 // always shown, as in the old report
 export const SMART_SPEAKER_FIXED_COLUMNS = [
@@ -491,7 +493,7 @@ export const SMART_SPEAKER_FIXED_COLUMNS = [
     value: getSpeakerRole
   },
   {
-    // blank when the lookup failed
+    // blank when its lookup failed
     key: "registered",
     label: "reports.columns.registered",
     value: (s) => (s.registered === undefined ? "" : boolToStr(s.registered))
@@ -499,7 +501,7 @@ export const SMART_SPEAKER_FIXED_COLUMNS = [
 ];
 
 // the old report's selectable columns: what each needs from summit-api and how it reads.
-// eventFields come from the presentations lookup
+// presentationFields are read from the expanded presentations
 export const SMART_SPEAKER_COLUMNS = [
   {
     // summit-api's email is the member's, else the registration's; the old report listed both
@@ -596,42 +598,44 @@ export const SMART_SPEAKER_COLUMNS = [
   {
     key: "presentations",
     label: "reports.columns.presentations",
-    eventFields: ["title"],
+    presentationFields: ["title"],
     value: (s) =>
-      [...s.presentations, ...s.moderatedPresentations]
+      [...(s.all_presentations ?? []), ...(s.all_moderated_presentations ?? [])]
         .map((p) => p.title)
-        .join(", ")
+        .join(" || ")
   },
   {
-    // like the old report, the status columns skip moderated presentations
+    // like the old report, the plan and status columns skip moderated presentations
     key: "selection_plan",
     label: "reports.columns.selection_plan",
-    eventFields: ["selection_plan_id"],
+    presentationFields: ["selection_plan_id"],
     value: (s, summit) =>
-      [...new Set(s.presentations.map((p) => p.selection_plan_id))]
+      unique((s.all_presentations ?? []).map((p) => p.selection_plan_id))
         .map((id) => summit.selection_plans.find((sp) => sp.id === id)?.name)
         .filter(Boolean)
-        .join(", ")
+        .join(" || ")
   },
   {
     key: "submission_status",
     label: "reports.columns.submission_status",
-    eventFields: ["status", "is_published"],
-    value: (s) => listPresentationStatuses(s.presentations, getSubmissionStatus)
+    presentationFields: ["status", "is_published"],
+    value: (s) =>
+      listPresentationStatuses(s.all_presentations ?? [], getSubmissionStatus)
   },
   {
     key: "selection_status",
     label: "reports.columns.selection_status",
-    eventFields: ["selection_status"],
+    presentationFields: ["selection_status"],
     value: (s) =>
-      listPresentationStatuses(s.presentations, (p) => p.selection_status)
+      listPresentationStatuses(
+        s.all_presentations ?? [],
+        (p) => p.selection_status
+      )
   }
 ];
 
 export const getSmartSpeakerColumns = (keys) =>
   SMART_SPEAKER_COLUMNS.filter((c) => keys.includes(c.key));
-
-const unique = (list) => [...new Set(list)];
 
 // shared by the list and the export; only what the shown columns need
 const buildSmartSpeakerReportParams = (
@@ -646,8 +650,29 @@ const buildSmartSpeakerReportParams = (
 ) => {
   const picked = getSmartSpeakerColumns(columns);
   const collect = (prop) => picked.flatMap((c) => c[prop] ?? []);
-  const expand = unique(collect("expand"));
+  const presentationFields = collect("presentationFields");
+  // role needs every presentation id, published or not
+  const relations = [
+    "all_presentations",
+    "all_moderated_presentations",
+    ...collect("relations")
+  ];
+  // the registration lookup matches on member, or email without one
+  const fields = [
+    "id,first_name,last_name,email,member_id",
+    ...collect("fields")
+  ];
+  const expand = collect("expand");
   const filter = [];
+
+  // expanded, all_presentations and all_moderated_presentations hold the presentations themselves
+  if (presentationFields.length > 0) {
+    expand.push("presentations");
+    relations.push("presentations.none");
+    fields.push(
+      ...["id", ...presentationFields].map((f) => `presentations.${f}`)
+    );
+  }
 
   if (term) {
     const escapedTerm = escapeFilterValue(term);
@@ -674,22 +699,14 @@ const buildSmartSpeakerReportParams = (
 
   const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
   const params = {
-    // role and the lookups need every presentation id, published or not
-    relations: unique([
-      "all_presentations",
-      "all_moderated_presentations",
-      ...collect("relations")
-    ]).join(","),
-    fields: unique([
-      "id,first_name,last_name,email,member_id",
-      ...collect("fields")
-    ]).join(","),
+    relations: unique(relations).join(","),
+    fields: unique(fields).join(","),
     // ties need a fixed order, or a row can repeat or go missing across pages
     order: order === "id" ? `${sign}id` : `${sign}${order},+id`
   };
 
   if (filter.length > 0) params["filter[]"] = filter;
-  if (expand.length > 0) params.expand = expand.join(",");
+  if (expand.length > 0) params.expand = unique(expand).join(",");
 
   return params;
 };
@@ -757,70 +774,32 @@ const buildSpeakerAttendeeFilter = (speakers) => {
     .join(",");
 };
 
-// summit-api's speakers have no paid-ticket flag and no titles for unpublished presentations,
-// so look both up for the loaded speakers. a failed lookup leaves its own cells blank
-// and counts in failedCount, unless it was an auth error, which showed its own message
-const addSmartSpeakerDetails = (
+// summit-api's speakers have no paid-ticket flag, so look up the loaded speakers' attendees.
+// a failed chunk leaves its speakers blank and sets failed,
+// unless it was an auth error, which showed its own message
+const addSpeakerRegistration = (
   speakers,
   summitId,
-  columns,
   accessToken,
   guardedDispatch,
   isCurrent
-) => {
-  const endpoint = `${window.API_BASE_URL}/api/v1/summits/${summitId}`;
-  const eventFields = unique(
-    getSmartSpeakerColumns(columns).flatMap((c) => c.eventFields ?? [])
-  );
-  const presentationIds =
-    eventFields.length > 0
-      ? unique(
-          speakers.flatMap((s) => [
-            ...(s.all_presentations ?? []),
-            ...(s.all_moderated_presentations ?? [])
-          ])
-        )
-      : [];
-  const withTicketSpeakers = speakers.filter((s) => s.member_id || s.email);
-
-  return Promise.all([
-    fetchInChunks(
-      `${endpoint}/attendees`,
-      {
-        relations: "ticket_types",
-        fields: "id,member_id,email",
-        access_token: accessToken
-      },
-      withTicketSpeakers,
-      buildSpeakerAttendeeFilter,
-      guardedDispatch,
-      isCurrent
-    ),
-    fetchInChunks(
-      `${endpoint}/events`,
-      {
-        relations: "none",
-        fields: ["id", ...eventFields].join(","),
-        access_token: accessToken
-      },
-      presentationIds,
-      (ids) => `id==${ids.join("||")}`,
-      guardedDispatch,
-      isCurrent
-    )
-  ]).then(([attendeeChunks, eventChunks]) => {
-    const attendees = attendeeChunks.flatMap((c) => c.data ?? []);
-    const unknownRegistration = new Set(
-      attendeeChunks.filter((c) => !c.data).flatMap((c) => c.chunk)
+) =>
+  fetchInChunks(
+    `${window.API_BASE_URL}/api/v1/summits/${summitId}/attendees`,
+    {
+      relations: "ticket_types",
+      fields: "id,member_id,email",
+      access_token: accessToken
+    },
+    speakers.filter((s) => s.member_id || s.email),
+    buildSpeakerAttendeeFilter,
+    guardedDispatch,
+    isCurrent
+  ).then((chunks) => {
+    const attendees = chunks.flatMap((c) => c.data ?? []);
+    const unknown = new Set(
+      chunks.filter((c) => !c.data).flatMap((c) => c.chunk)
     );
-    const eventsById = Object.fromEntries(
-      eventChunks.flatMap((c) => c.data ?? []).map((e) => [e.id, e])
-    );
-    const failedCount = [...attendeeChunks, ...eventChunks].filter(
-      (c) => !c.data && !c.authError
-    ).length;
-    const toEvents = (ids = []) =>
-      ids.map((id) => eventsById[id]).filter(Boolean);
     // ticket_types only lists paid, active tickets
     const isRegistered = (speaker) =>
       attendees.some(
@@ -834,14 +813,11 @@ const addSmartSpeakerDetails = (
     return {
       speakers: speakers.map((s) => ({
         ...s,
-        registered: unknownRegistration.has(s) ? undefined : isRegistered(s),
-        presentations: toEvents(s.all_presentations),
-        moderatedPresentations: toEvents(s.all_moderated_presentations)
+        registered: unknown.has(s) ? undefined : isRegistered(s)
       })),
-      failedCount
+      failed: chunks.some((c) => !c.data && !c.authError)
     };
   });
-};
 
 const smartSpeakerIncompleteWarning = () =>
   setSnackbarMessage({
@@ -858,7 +834,7 @@ export const getSmartSpeakerReport =
     trackIds = [],
     selectionPlanIds = [],
     selectionStatuses = [],
-    onlyPublished = false,
+    onlyPublished = true,
     columns = ["email"],
     page = DEFAULT_CURRENT_PAGE,
     perPage = DEFAULT_PER_PAGE,
@@ -910,20 +886,19 @@ export const getSmartSpeakerReport =
       snackbarErrorHandler
     )(params)(guardedDispatch)
       .then(({ response }) =>
-        addSmartSpeakerDetails(
+        addSpeakerRegistration(
           response.data,
           currentSummit.id,
-          columns,
           accessToken,
           guardedDispatch,
           isCurrent
-        ).then(({ speakers, failedCount }) => {
+        ).then(({ speakers, failed }) => {
           guardedDispatch(
             createAction(RECEIVE_SMART_SPEAKER_REPORT)({
               response: { ...response, data: speakers }
             })
           );
-          if (failedCount > 0) guardedDispatch(smartSpeakerIncompleteWarning());
+          if (failed) guardedDispatch(smartSpeakerIncompleteWarning());
         })
       )
       .catch(() => {
@@ -982,18 +957,17 @@ export const exportSmartSpeakerReport = () => async (dispatch, getState) => {
     () => true
   )
     .then(({ data }) =>
-      addSmartSpeakerDetails(
+      addSpeakerRegistration(
         data,
         currentSummit.id,
-        columns,
         accessToken,
         dispatch,
         () => true
       )
     )
-    .then(({ speakers, failedCount }) => {
+    .then(({ speakers, failed }) => {
       if (speakers.length === 0) return;
-      if (failedCount > 0) dispatch(smartSpeakerIncompleteWarning());
+      if (failed) dispatch(smartSpeakerIncompleteWarning());
 
       const shown = [
         ...SMART_SPEAKER_FIXED_COLUMNS,

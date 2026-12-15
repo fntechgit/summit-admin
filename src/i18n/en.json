@@ -2203,9 +2203,6 @@
     "tag_report": "Tag Report",
     "metrics_report": "Metrics Report",
     "attendee_report": "Attendee Report",
-    "selection_plan_filter": "Filter by Selection Plan",
-    "speaker_empty_bio_filter": "Show only speakers with empty bio",
-    "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
     "columns": {
@@ -2262,7 +2259,6 @@
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
-      "selection_plan": "Filter by Selection Plan",
       "search_speakers": "Search by Last Name, Email or Presentation Title"
     },
     "roles": {
@@ -2270,7 +2266,7 @@
       "moderator": "Moderator"
     },
     "speakers_count": "Speakers ({count})",
-    "speaker_details_incomplete": "Couldn't load some speaker details. Those cells are blank."
+    "speaker_details_incomplete": "Couldn't check some speakers' registration. Those cells are blank."
   },
   "badge_type_list": {
     "badge_types": "Badge Types",
@@ -4139,22 +4135,10 @@
   },
   "filters": {
     "selection_status_filter": {
-      "title": "Filter by Selection Status",
       "options": {
-        "selected": "selected",
         "accepted": "accepted",
         "rejected": "rejected",
-        "alternate": "alternate",
-        "lightning-accepted": "lightning-accepted",
-        "lightning-alternate": "lightning-alternate"
-      }
-    },
-    "submission_status_filter": {
-      "title": "Filter by Submission Status",
-      "options": {
-        "accepted": "Accepted",
-        "received": "Received",
-        "non_received": "Non Received"
+        "alternate": "alternate"
       }
     }
   },

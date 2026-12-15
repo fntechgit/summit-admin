@@ -3,8 +3,7 @@ import { connect } from "react-redux";
 import { compose } from "redux";
 import { Breadcrumb } from "react-breadcrumbs";
 import { Pagination } from "react-bootstrap";
-import AjaxLoader from "openstack-uicore-foundation/lib/components/ajaxloader"
-import Dropdown from "openstack-uicore-foundation/lib/components/inputs/dropdown"
+import AjaxLoader from "openstack-uicore-foundation/lib/components/ajaxloader";
 import FreeTextSearch from "openstack-uicore-foundation/lib/components/free-text-search";
 import T from "i18n-react/dist/i18n-react";
 import {
@@ -19,12 +18,7 @@ import {
   TypeFilter,
   RoomFilter,
   PublishedFilter,
-  PublishedInFilter,
-  StatusFilter,
-  SelectionStatusFilter,
-  SubmissionStatusFilter,
-  AttendanceFilter,
-  MediaFilter
+  StatusFilter
 } from "../filters";
 import ExportData from "../export";
 import { getOrderExtraQuestions } from "../../actions/order-actions";
@@ -57,32 +51,16 @@ const wrapReport = (ReportComponent, specs) => {
       }
     }
 
-    buildFiltersForQuery(filters, summitId) {
-      const { exclude_attendance, only_media, published_in, ...otherFilters } =
-        filters;
-
-      if (exclude_attendance) {
-        const filterQS = `${exclude_attendance}ForSummit`;
-        otherFilters[filterQS] = `${summitId},true`;
-      }
-
-      if (only_media) {
-        otherFilters.attendingMediaForSummit = `${summitId},true`;
-      }
-
-      if (published_in) {
-        otherFilters.publishedIn = summitId;
-      }
-
+    buildFiltersForQuery(filters) {
       if (this.reportRef.current.translateFilters) {
-        return this.reportRef.current.translateFilters(otherFilters);
+        return this.reportRef.current.translateFilters(filters);
       }
 
-      return otherFilters;
+      return filters;
     }
 
     buildQuery(page, perPageOverride = null) {
-      let { perPage, currentSummit } = this.props;
+      let { perPage } = this.props;
       const { sort, sortdir, search, ...filters } =
         this.fragmentParser.getParams();
       let queryFilters = {};
@@ -101,10 +79,7 @@ const wrapReport = (ReportComponent, specs) => {
       }
 
       if (filters) {
-        const queryFilters = this.buildFiltersForQuery(
-          filters,
-          currentSummit.id
-        );
+        const queryFilters = this.buildFiltersForQuery(filters);
         listFilters = { ...listFilters, ...queryFilters };
       }
 
@@ -243,22 +218,6 @@ const wrapReport = (ReportComponent, specs) => {
         );
       }
 
-      if (specs.filters.includes("published_in")) {
-        const filterValue = filters.hasOwnProperty("published_in")
-          ? filters.published_in
-          : null;
-        filterHtml.push(
-          <div className="col-md-3" key="published-in-filter">
-            <PublishedInFilter
-              value={filterValue}
-              onChange={(value) => {
-                this.handleFilterChange("published_in", value);
-              }}
-            />
-          </div>
-        );
-      }
-
       if (specs.filters.includes("status")) {
         const filterValue = filters.hasOwnProperty("status")
           ? filters.status
@@ -271,144 +230,6 @@ const wrapReport = (ReportComponent, specs) => {
                 this.handleFilterChange("status", value);
               }}
             />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("attendance")) {
-        const filterValue = filters.hasOwnProperty("exclude_attendance")
-          ? filters.exclude_attendance
-          : null;
-        filterHtml.push(
-          <div className="col-md-3" key="attendance-filter">
-            <AttendanceFilter
-              value={filterValue}
-              onChange={(value) => {
-                this.handleFilterChange("exclude_attendance", value);
-              }}
-            />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("media")) {
-        const filterValue = filters.hasOwnProperty("only_media")
-          ? filters.only_media
-          : null;
-        filterHtml.push(
-          <div className="col-md-3" key="only-media-filter">
-            <MediaFilter
-              value={filterValue}
-              onChange={(value) => {
-                this.handleFilterChange("only_media", value);
-              }}
-            />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("selection_plan")) {
-        const filterValue = filters.hasOwnProperty("selection_plan")
-          ? filters.selection_plan
-          : [];
-
-        const selection_plans_ddl = currentSummit.selection_plans.map((et) => ({
-          value: et.id,
-          label: et.name
-        }));
-
-        filterHtml.push(
-          <div className="col-md-4" key="selection-plan-filter">
-            <label>{T.translate("reports.selection_plan_filter")}</label>
-            <Dropdown
-              id="selection_plan_id_filter"
-              placeholder={T.translate("reports.placeholders.selection_plan")}
-              value={filterValue}
-              onChange={({ target: { value } }) =>
-                this.handleFilterChange("selection_plan", value, true)
-              }
-              options={selection_plans_ddl}
-              isClearable
-              isMulti
-            />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("selection_status")) {
-        const filterValue = filters.hasOwnProperty("selection_status")
-          ? filters.selection_status?.split(",") ?? []
-          : [];
-        filterHtml.push(
-          <div className="col-md-4" key="selection-status-filter">
-            <SelectionStatusFilter
-              value={filterValue}
-              isMulti
-              onChange={(value) => {
-                this.handleFilterChange("selection_status", value);
-              }}
-            />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("submission_status")) {
-        const filterValue = filters.hasOwnProperty("submission_status")
-          ? filters.submission_status?.split(",") ?? []
-          : [];
-        filterHtml.push(
-          <div className="col-md-4" key="submission-status-filter">
-            <SubmissionStatusFilter
-              value={filterValue}
-              isMulti
-              onChange={(value) => {
-                this.handleFilterChange("submission_status", value);
-              }}
-            />
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("empty_bio")) {
-        const filterValue = filters.hasOwnProperty("empty_bio")
-          ? filters.empty_bio
-          : false;
-        filterHtml.push(
-          <div className="col-md-3" key="empty-bio-filter">
-            <input
-              type="checkbox"
-              id="empty_bio"
-              checked={filterValue}
-              onChange={(ev) => {
-                this.handleFilterChange("empty_bio", ev.target.checked);
-              }}
-              className="form-check-input"
-            />
-            <label className="form-check-label" htmlFor="empty_bio">
-              {T.translate("reports.speaker_empty_bio_filter")}
-            </label>
-          </div>
-        );
-      }
-
-      if (specs.filters.includes("empty_photo")) {
-        const filterValue = filters.hasOwnProperty("empty_photo")
-          ? filters.empty_photo
-          : false;
-        filterHtml.push(
-          <div className="col-md-3" key="empty-photo-filter">
-            <input
-              type="checkbox"
-              id="empty_photo"
-              checked={filterValue}
-              onChange={(ev) => {
-                this.handleFilterChange("empty_photo", ev.target.checked);
-              }}
-              className="form-check-input"
-            />
-            <label className="form-check-label" htmlFor="has_photo">
-              {T.translate("reports.speaker_empty_photo_filter")}
-            </label>
           </div>
         );
       }

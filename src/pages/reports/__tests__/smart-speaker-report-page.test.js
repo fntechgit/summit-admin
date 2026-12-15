@@ -34,12 +34,10 @@ describe("SmartSpeakerReportPage", () => {
                 last_name: "Lee",
                 email: "ann@test.com",
                 bio: "Not shown",
-                all_presentations: [100],
-                all_moderated_presentations: [101],
+                all_presentations: [{ id: 100 }],
+                all_moderated_presentations: [{ id: 101 }],
                 registered: true,
-                summit_assistance: { is_confirmed: false },
-                presentations: [],
-                moderatedPresentations: []
+                summit_assistance: { is_confirmed: false }
               }
             ],
             term: "",

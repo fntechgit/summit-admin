@@ -15,22 +15,6 @@ import TypeFilter from "./type-filter";
 import TrackFilter from "./track-filter";
 import RoomFilter from "./room-filter";
 import PublishedFilter from "./published-filter";
-import PublishedInFilter from "./published-in-filter";
 import StatusFilter from "./status-filter";
-import SelectionStatusFilter from "./selection-status-filter";
-import SubmissionStatusFilter from "./submission-status-filter";
-import AttendanceFilter from "./attendance-filter";
-import MediaFilter from "./media-filter";
 
-export {
-  TypeFilter,
-  TrackFilter,
-  RoomFilter,
-  PublishedFilter,
-  PublishedInFilter,
-  StatusFilter,
-  SelectionStatusFilter,
-  SubmissionStatusFilter,
-  AttendanceFilter,
-  MediaFilter
-};
+export { TypeFilter, TrackFilter, RoomFilter, PublishedFilter, StatusFilter };

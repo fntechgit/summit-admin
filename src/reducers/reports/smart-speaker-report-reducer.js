@@ -29,7 +29,8 @@ const DEFAULT_STATE = {
   trackIds: [],
   selectionPlanIds: [],
   selectionStatuses: [],
-  onlyPublished: false,
+  // the old report opened with "only on schedule" ticked
+  onlyPublished: true,
   columns: ["email"],
   order: "id",
   orderDir: DEFAULT_ORDER_DIR,
