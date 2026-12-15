@@ -2203,9 +2203,6 @@
     "tag_report": "Tag Report",
     "metrics_report": "Metrics Report",
     "attendee_report": "Attendee Report",
-    "selection_plan_filter": "Filter by Selection Plan",
-    "speaker_empty_bio_filter": "Show only speakers with empty bio",
-    "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
     "events_count": "Events ({count})",
     "columns": {
@@ -2223,20 +2220,53 @@
       "session_type": "Session Type",
       "materials": "Presentation Materials",
       "moderator": "Moderator",
-      "speaker": "Speaker {number}"
+      "speaker": "Speaker {number}",
+      "id": "Id",
+      "speaker_name": "Speaker",
+      "role": "Role",
+      "registered": "Registered for Summit?",
+      "emails": "Emails",
+      "company": "Company",
+      "job_title": "Job Title",
+      "bio": "Bio",
+      "irc": "IRC",
+      "twitter": "Twitter",
+      "member_id": "Member ID",
+      "promo_code": "PromoCode",
+      "promo_code_type": "Code Type",
+      "willing_to_speak": "Willing to speak",
+      "attendance_registered": "Attendance Registered",
+      "attendance_checked_in": "Attendance Checked In",
+      "phone": "Phone #",
+      "presentations": "Presentations",
+      "selection_plan": "Selection Plan",
+      "submission_status": "Submission Status",
+      "selection_status": "Selection Status"
     },
     "filters": {
       "tracks": "Tracks",
       "all_tracks": "All tracks",
       "rooms": "Rooms",
-      "all_rooms": "All rooms"
+      "all_rooms": "All rooms",
+      "selection_plans": "Selection plans",
+      "all_selection_plans": "All selection plans",
+      "selection_status": "Selection status",
+      "only_on_schedule": "Only on Schedule",
+      "columns": "Select data",
+      "all": "All"
     },
     "placeholders": {
       "search": "Search by Title, Abstract, Speaker LastName, Member Email ",
       "select_fields": "Select data to display",
       "select_questions": "Select questions to display",
-      "selection_plan": "Filter by Selection Plan"
-    }
+      "search_speakers": "Search by Last Name, Email or Presentation Title"
+    },
+    "roles": {
+      "speaker": "Speaker",
+      "moderator": "Moderator"
+    },
+    "speakers_count": "Speakers ({count})",
+    "speaker_details_incomplete": "Couldn't check some speakers' registration. Those cells are blank."
   },
   "badge_type_list": {
     "badge_types": "Badge Types",
@@ -4105,22 +4135,10 @@
   },
   "filters": {
     "selection_status_filter": {
-      "title": "Filter by Selection Status",
       "options": {
-        "selected": "selected",
         "accepted": "accepted",
         "rejected": "rejected",
-        "alternate": "alternate",
-        "lightning-accepted": "lightning-accepted",
-        "lightning-alternate": "lightning-alternate"
-      }
-    },
-    "submission_status_filter": {
-      "title": "Filter by Submission Status",
-      "options": {
-        "accepted": "Accepted",
-        "received": "Received",
-        "non_received": "Non Received"
+        "alternate": "alternate"
       }
     }
   },

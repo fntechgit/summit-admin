@@ -38,7 +38,7 @@ const ReportListPage = ({ currentSummit, member, history }) => {
 
   const reports = [
     { key: "presentation_report", path: "presentation_report" },
-    { key: "speaker_report", path: "speaker_report#published_in=true" },
+    { key: "speaker_report", path: "speaker_report" },
     { key: "rsvp_report", path: "rsvp_report" },
     {
       key: "room_metrics_report",
