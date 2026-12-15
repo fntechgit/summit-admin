@@ -2207,6 +2207,7 @@
     "speaker_empty_bio_filter": "Show only speakers with empty bio",
     "speaker_empty_photo_filter": "Show only speakers with empty photo",
     "export": "Export",
+    "tag_title": "Tag {id}",
     "events_count": "Events ({count})",
     "columns": {
       "title": "Title",
