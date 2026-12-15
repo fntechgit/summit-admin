@@ -10,8 +10,11 @@ import {
 import * as methods from "../../utils/methods";
 import {
   exportRoomManifestReport,
+  exportSmartSpeakerReport,
   getRoomManifestReport,
+  getSmartSpeakerReport,
   RECEIVE_ROOM_MANIFEST_REPORT,
+  RECEIVE_SMART_SPEAKER_REPORT,
   REQUEST_ROOM_MANIFEST_REPORT
 } from "../report-actions";
 
@@ -222,5 +225,336 @@ describe("report actions", () => {
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );
+  });
+
+  describe("smart speaker report", () => {
+    // answers each summit-api route the report calls, and records what it sent
+    const mockRoutes = (routes) => {
+      const sent = [];
+      getRequest.mockImplementation(
+        (requestAC, receiveAC, endpoint) => (params) => () => {
+          const route = endpoint.split("/").pop();
+          sent.push({ route, params });
+          return routes[route](params);
+        }
+      );
+      return sent;
+    };
+    const page = (data, extra = {}) =>
+      Promise.resolve({
+        response: {
+          current_page: 1,
+          last_page: 1,
+          total: data.length,
+          data,
+          ...extra
+        }
+      });
+
+    it("asks only for what the shown columns need, then looks up paid tickets and presentations for the loaded speakers", async () => {
+      const sent = mockRoutes({
+        speakers: () =>
+          page([
+            {
+              id: 1,
+              first_name: "Ann",
+              last_name: "Lee",
+              email: "ann@test.com",
+              member_id: 11,
+              all_presentations: [100],
+              all_moderated_presentations: [101]
+            },
+            {
+              id: 2,
+              first_name: "Bo",
+              last_name: "Kim",
+              email: "bo@test.com",
+              member_id: null,
+              all_presentations: [],
+              all_moderated_presentations: [100]
+            }
+          ]),
+        attendees: () =>
+          page([
+            { id: 5, member_id: 11, email: "a@x.com", ticket_types: [] },
+            { id: 6, member_id: null, email: "BO@test.com", ticket_types: [{}] }
+          ]),
+        events: () =>
+          page([
+            { id: 100, title: "Keynote" },
+            { id: 101, title: "Panel" }
+          ])
+      });
+      const store = mockStore({
+        currentSummitState: { currentSummit: { id: 1 } }
+      });
+
+      await store.dispatch(
+        getSmartSpeakerReport(
+          "ann",
+          [3],
+          [7],
+          ["accepted", "rejected"],
+          true,
+          ["email", "presentations", "confirmed"],
+          2,
+          50,
+          "full_name",
+          -1
+        )
+      );
+
+      expect(sent.map((s) => s.route)).toEqual([
+        "speakers",
+        "attendees",
+        "events"
+      ]);
+      expect(sent[0].params).toEqual({
+        "filter[]": [
+          "last_name=@ann,email=@ann,presentations_title=@ann",
+          "presentations_track_id==3",
+          "presentations_selection_plan_id==7",
+          "has_accepted_presentations==true,has_rejected_presentations==true",
+          "has_published_presentations==true"
+        ],
+        relations:
+          "all_presentations,all_moderated_presentations,summit_assistance",
+        fields: "id,first_name,last_name,email,member_id",
+        order: "-full_name",
+        page: 2,
+        per_page: 50,
+        access_token: "TOKEN"
+      });
+      expect(sent[1].params).toMatchObject({
+        "filter[]": ["member_id==11,email==bo@test.com"],
+        relations: "ticket_types",
+        fields: "id,member_id,email"
+      });
+      expect(sent[2].params).toMatchObject({
+        "filter[]": ["id==100||101"],
+        relations: "none",
+        fields: "id,title"
+      });
+      const receive = store
+        .getActions()
+        .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT);
+      expect(
+        receive.payload.response.data.map((s) => ({
+          id: s.id,
+          registered: s.registered,
+          presentations: s.presentations.map((p) => p.title),
+          moderated: s.moderatedPresentations.map((p) => p.title)
+        }))
+      ).toEqual([
+        {
+          id: 1,
+          registered: false,
+          presentations: ["Keynote"],
+          moderated: ["Panel"]
+        },
+        { id: 2, registered: true, presentations: [], moderated: ["Keynote"] }
+      ]);
+    });
+
+    it("keeps the rows with a blank registration when its lookup fails, and keeps rejected speakers when only on schedule", async () => {
+      const sent = mockRoutes({
+        speakers: () =>
+          page([
+            {
+              id: 1,
+              first_name: "Ann",
+              last_name: "Lee",
+              member_id: 11,
+              all_presentations: [100],
+              all_moderated_presentations: []
+            }
+          ]),
+        attendees: () => Promise.reject(new Error("500"))
+      });
+      const store = mockStore({
+        currentSummitState: { currentSummit: { id: 1 } }
+      });
+
+      await store.dispatch(
+        getSmartSpeakerReport("", [], [], ["rejected"], true)
+      );
+
+      // no presentation column shown, so no presentations lookup
+      expect(sent.map((s) => s.route)).toEqual(["speakers", "attendees"]);
+      expect(sent[0].params["filter[]"]).toEqual([
+        "has_rejected_presentations==true"
+      ]);
+      const receive = store
+        .getActions()
+        .find((a) => a.type === RECEIVE_SMART_SPEAKER_REPORT);
+      expect(receive.payload.response.data).toEqual([
+        expect.objectContaining({ id: 1, registered: undefined })
+      ]);
+    });
+
+    it("clears the rows when the speakers fail to load", async () => {
+      mockRoutes({ speakers: () => Promise.reject(new Error("500")) });
+      const store = mockStore({
+        currentSummitState: { currentSummit: { id: 1 } }
+      });
+
+      await store.dispatch(getSmartSpeakerReport("ann"));
+
+      expect(store.getActions().slice(-2)).toEqual([
+        {
+          type: RECEIVE_SMART_SPEAKER_REPORT,
+          payload: { response: { current_page: 1, total: 0, data: [] } }
+        },
+        expect.objectContaining({ type: STOP_LOADING })
+      ]);
+    });
+
+    it("exports every page with the fixed and shown columns, as the old report wrote them", async () => {
+      const toCSVSpy = jest.spyOn(methods, "toCSV");
+      const sent = mockRoutes({
+        speakers: (params) =>
+          params.page === 1
+            ? page(
+                [
+                  {
+                    id: 1,
+                    first_name: "Ann",
+                    last_name: "Lee",
+                    member_id: 11,
+                    company: "",
+                    title: "",
+                    affiliations: [
+                      {
+                        is_current: true,
+                        job_title: "CTO",
+                        organization: { name: "Acme" }
+                      },
+                      {
+                        is_current: false,
+                        job_title: "Dev",
+                        organization: { name: "Old" }
+                      }
+                    ],
+                    all_presentations: [100, 102],
+                    all_moderated_presentations: []
+                  }
+                ],
+                { last_page: 2 }
+              )
+            : page([
+                {
+                  id: 2,
+                  first_name: "Bo",
+                  last_name: "Kim",
+                  member_id: 12,
+                  company: "Kim Co",
+                  title: "Host",
+                  affiliations: [],
+                  all_presentations: [],
+                  all_moderated_presentations: [101]
+                }
+              ]),
+        attendees: () =>
+          page([{ id: 6, member_id: 12, ticket_types: [{ type_id: 1 }] }]),
+        events: () =>
+          page([
+            {
+              id: 100,
+              title: "Keynote",
+              selection_plan_id: 5,
+              status: "Accepted",
+              is_published: true
+            },
+            {
+              id: 102,
+              title: "Demo",
+              selection_plan_id: 5,
+              status: "Not Submitted",
+              is_published: false
+            },
+            {
+              id: 101,
+              title: "Panel",
+              selection_plan_id: 6,
+              status: "Received",
+              is_published: false
+            }
+          ])
+      });
+      const store = mockStore({
+        currentSummitState: {
+          currentSummit: {
+            id: 1,
+            selection_plans: [
+              { id: 5, name: "CFP" },
+              { id: 6, name: "Panels" }
+            ]
+          }
+        },
+        smartSpeakerReportState: {
+          term: "",
+          trackIds: [],
+          selectionPlanIds: [],
+          selectionStatuses: [],
+          onlyPublished: false,
+          columns: [
+            "submission_status",
+            "company",
+            "presentations",
+            "job_title",
+            "selection_plan"
+          ],
+          order: "id",
+          orderDir: 1
+        }
+      });
+
+      await store.dispatch(exportSmartSpeakerReport());
+
+      expect(sent.find((s) => s.route === "events").params).toMatchObject({
+        "filter[]": ["id==100||102||101"],
+        fields: "id,title,selection_plan_id,status,is_published"
+      });
+      expect(toCSVSpy).toHaveBeenCalledWith([
+        [
+          "reports.columns.id",
+          "reports.columns.speaker_name",
+          "reports.columns.role",
+          "reports.columns.registered",
+          "reports.columns.company",
+          "reports.columns.job_title",
+          "reports.columns.presentations",
+          "reports.columns.selection_plan",
+          "reports.columns.submission_status"
+        ],
+        [
+          1,
+          "Ann Lee",
+          "reports.roles.speaker",
+          "No",
+          "Acme",
+          "CTO",
+          "Keynote, Demo",
+          "CFP",
+          "accepted (100), nonreceived (102)"
+        ],
+        [
+          2,
+          "Bo Kim",
+          "reports.roles.moderator",
+          "Yes",
+          "Kim Co",
+          "Host",
+          "Panel",
+          "",
+          ""
+        ]
+      ]);
+      expect(downloadFileByContent).toHaveBeenCalledWith(
+        "1-speaker-report.csv",
+        expect.stringMatching(/^\uFEFF/),
+        "text/csv;charset=utf-8"
+      );
+    });
   });
 });
