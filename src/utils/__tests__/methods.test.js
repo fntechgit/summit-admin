@@ -10,6 +10,7 @@ import {
   isPositiveIntId,
   normalizeSelectAllField,
   getSafePageAfterRemove,
+  groupByDate,
   toCSV
 } from "../methods";
 
@@ -358,5 +359,21 @@ describe("toCSV", () => {
     ).toBe(
       "\"'=1+1\",\"'+cmd\",\"'-2\",\"'@SUM(A1)\",\"'\tx\",\"'\rx\",\"a=b\",\"-5\"\r\n"
     );
+  });
+});
+
+describe("groupByDate", () => {
+  it("orders the days by date when the rows arrive out of order", () => {
+    const rows = [
+      { title: "A", day: "Wednesday", start_date: 300 },
+      { title: "B", day: "Monday", start_date: 100 },
+      { title: "C", day: "Tuesday", start_date: 200 },
+      { title: "D", day: "Monday", start_date: 150 }
+    ];
+
+    const grouped = groupByDate(rows, "day", "start_date");
+
+    expect(Object.keys(grouped)).toEqual(["Monday", "Tuesday", "Wednesday"]);
+    expect(grouped.Monday.map((r) => r.title)).toEqual(["B", "D"]);
   });
 });

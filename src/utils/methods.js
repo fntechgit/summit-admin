@@ -76,7 +76,7 @@ export const groupByDate = (array, prop, sortBy) => {
       const compareA = groupedUnordered[a][0][sortBy];
       const compareB = groupedUnordered[b][0][sortBy];
       const ONE = 1;
-      const MINUS_ONE = 1;
+      const MINUS_ONE = -1;
       if (compareA > compareB) {
         return ONE;
       }
