@@ -14,6 +14,7 @@
 import { VALIDATE } from "openstack-uicore-foundation/lib/utils/actions";
 import { LOGOUT_USER } from "openstack-uicore-foundation/lib/security/actions";
 import moment from "moment-timezone";
+import URI from "urijs";
 import {
   EVENT_ADDED,
   EVENT_FEEDBACK_DELETED,
@@ -119,10 +120,23 @@ const DEFAULT_STATE = {
   actionTypes: []
 };
 
+// Builds a row of the event's Materials table. The API sends no filename for
+// a slide: one with a file has has_file and the file URL in link.
+const normalizeMaterial = (material) => {
+  const normalized = {
+    ...material,
+    display_on_site_label: material.display_on_site ? "Yes" : "No"
+  };
+  if (material.has_file && !material.filename && material.link) {
+    normalized.filename = new URI(material.link).filename();
+  }
+  return normalized;
+};
+
 const normalizeEventResponse = (entity) => {
-  const links = entity.slides || [];
+  const slides = entity.slides || [];
   const videos = entity.videos || [];
-  const slides = entity.links || [];
+  const links = entity.links || [];
   let media_uploads = entity.media_uploads || [];
 
   for (const key in entity) {
@@ -136,15 +150,10 @@ const normalizeEventResponse = (entity) => {
     ...m,
     media_upload_type_id: m.media_upload_type?.id || 0
   }));
-  entity.materials = [...media_uploads, ...links, ...videos, ...slides];
+  entity.materials = [...media_uploads, ...slides, ...videos, ...links].map(
+    normalizeMaterial
+  );
   entity.type_id = entity.type ? entity.type.id : null;
-
-  entity.materials = [
-    ...entity.materials.map((m) => ({
-      ...m,
-      display_on_site_label: m.display_on_site ? "Yes" : "No"
-    }))
-  ];
   entity.selection_plan_id = entity.selection_plan?.id || null;
   return entity;
 };
@@ -233,12 +242,7 @@ const summitEventReducer = (state = DEFAULT_STATE, action) => {
       };
     }
     case EVENT_MATERIAL_ADDED: {
-      const newMaterial = { ...payload.response };
-
-      newMaterial.display_on_site_label = newMaterial.display_on_site
-        ? "Yes"
-        : "No";
-
+      const newMaterial = normalizeMaterial(payload.response);
       const materials = [...state.entity.materials, newMaterial];
 
       return {
@@ -248,15 +252,10 @@ const summitEventReducer = (state = DEFAULT_STATE, action) => {
       };
     }
     case EVENT_MATERIAL_UPDATED: {
-      const newMaterial = { ...payload.response };
+      const newMaterial = normalizeMaterial(payload.response);
       const oldMaterials = state.entity.materials.filter(
         (m) => m.id !== newMaterial.id
       );
-
-      newMaterial.display_on_site_label = newMaterial.display_on_site
-        ? "Yes"
-        : "No";
-
       const materials = [...oldMaterials, newMaterial];
 
       return {

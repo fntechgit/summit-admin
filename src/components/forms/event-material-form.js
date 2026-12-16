@@ -242,6 +242,7 @@ const EventMaterialForm = ({ entity, errors, event, onSubmit }) => {
               onUploadComplete={onMediaUploadComplete}
               value={mediaInputValue}
               mediaType={slideMediaType}
+              onRemove={handleRemoveFile}
               error={hasErrors("slide", errorsState)}
               parallelChunkUploads
             />
