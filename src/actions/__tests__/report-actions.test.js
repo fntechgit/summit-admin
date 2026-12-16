@@ -290,7 +290,7 @@ describe("report actions", () => {
       relations: "ticket_types,allowed_features,extra_questions",
       fields:
         "id,first_name,last_name,email,company,member.first_name,member.last_name,allowed_features.name,extra_questions.question_id,extra_questions.value",
-      order: "-last_name",
+      order: "-last_name,+id",
       page: 2,
       per_page: 50
     });

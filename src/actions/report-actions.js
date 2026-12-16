@@ -551,7 +551,8 @@ const buildAttendeeReportParams = (
     expand: expand.join(","),
     relations: relations.join(","),
     fields: fields.join(","),
-    order: `${sign}${order}`
+    // ties need a fixed order, or a row can repeat or go missing across pages
+    order: order === "id" ? `${sign}id` : `${sign}${order},+id`
   };
 
   if (filter.length > 0) params["filter[]"] = filter;
