@@ -55,6 +55,10 @@ export const REQUEST_SINGLE_TAG_REPORT = "REQUEST_SINGLE_TAG_REPORT";
 export const RECEIVE_SINGLE_TAG_REPORT = "RECEIVE_SINGLE_TAG_REPORT";
 export const REQUEST_ROOM_MANIFEST_REPORT = "REQUEST_ROOM_MANIFEST_REPORT";
 export const RECEIVE_ROOM_MANIFEST_REPORT = "RECEIVE_ROOM_MANIFEST_REPORT";
+export const REQUEST_PRESENTATION_VIDEO_REPORT =
+  "REQUEST_PRESENTATION_VIDEO_REPORT";
+export const RECEIVE_PRESENTATION_VIDEO_REPORT =
+  "RECEIVE_PRESENTATION_VIDEO_REPORT";
 
 const TIMEOUT = 300; // secs
 
@@ -580,6 +584,123 @@ export const exportRoomManifestReport = () => (dispatch, getState) => {
     header,
     ...rows
   ]);
+};
+
+const buildPresentationVideoReportParams = (
+  term,
+  trackIds,
+  roomIds,
+  order,
+  orderDir
+) => {
+  // published or not, as the old report listed them
+  const filter = ["class_name==Presentation"];
+  const params = {
+    expand: "location,location.venue,tags,videos",
+    relations: "none,location.none,location.venue.none,tags.none,videos.none",
+    fields: [
+      "id,title,start_date,end_date,to_record",
+      "location.name,location.venue.name,tags.tag",
+      "videos.youtube_id,videos.external_url"
+    ].join(",")
+  };
+
+  if (trackIds.length > 0) filter.push(`track_id==${trackIds.join("||")}`);
+  if (roomIds.length > 0) filter.push(`location_id==${roomIds.join("||")}`);
+  if (term) filter.push(buildPresentationSearchFilter(term));
+
+  params["filter[]"] = filter;
+
+  const sign = orderDir === DEFAULT_ORDER_DIR ? "+" : "-";
+  params.order = `${sign}${order}`;
+
+  return params;
+};
+
+// see sequenced(): search, sort and filters can overlap
+const presentationVideoReportSeq = sequenced();
+
+// summit-api can't filter on videos or to_record, so the reducer does
+export const getPresentationVideoReport =
+  (
+    term = "",
+    trackIds = [],
+    roomIds = [],
+    order = "start_date",
+    orderDir = DEFAULT_ORDER_DIR
+  ) =>
+  async (dispatch, getState) => {
+    const { currentSummitState } = getState();
+    const { currentSummit } = currentSummitState;
+    const { isCurrent, guardedDispatch } = presentationVideoReportSeq(dispatch);
+    const endpoint = `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/events`;
+
+    guardedDispatch(startLoading());
+    guardedDispatch(
+      createAction(REQUEST_PRESENTATION_VIDEO_REPORT)({
+        term,
+        trackIds,
+        roomIds,
+        order,
+        orderDir,
+        summitTZ: currentSummit.time_zone_id
+      })
+    );
+
+    const accessToken = await getAccessTokenSafely();
+    const params = {
+      ...buildPresentationVideoReportParams(
+        term,
+        trackIds,
+        roomIds,
+        order,
+        orderDir
+      ),
+      access_token: accessToken
+    };
+
+    return fetchAllRows(endpoint, params, guardedDispatch, isCurrent)
+      .then((response) => {
+        guardedDispatch(
+          createAction(RECEIVE_PRESENTATION_VIDEO_REPORT)({ response })
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        guardedDispatch(stopLoading());
+      });
+  };
+
+// the page already holds every row, so build the file from state
+export const exportPresentationVideoReport = () => (dispatch, getState) => {
+  const { currentSummitState, presentationVideoReportState } = getState();
+  const { currentSummit } = currentSummitState;
+  const { events } = presentationVideoReportState;
+
+  if (events.length === 0) return;
+
+  const header = [
+    T.translate("reports.columns.event_id"),
+    T.translate("reports.columns.date_time"),
+    T.translate("reports.columns.tags"),
+    T.translate("reports.columns.event"),
+    T.translate("reports.columns.room"),
+    T.translate("reports.columns.venue"),
+    T.translate("reports.columns.youtube_id"),
+    T.translate("reports.columns.external_url")
+  ];
+  const rows = events.map((e) => [
+    e.id,
+    e.time,
+    e.tagNames,
+    e.title,
+    e.location?.name,
+    e.location?.venue?.name,
+    e.youtubeId,
+    e.externalUrl
+  ]);
+
+  downloadCSV(`${currentSummit.id}-video-output-report.csv`, [header, ...rows]);
 };
 
 export const flattenData = (data) => {
