@@ -39,6 +39,9 @@ const CheckInLogPanel = ({
     action: null,
     dateFilter: Array(TWO).fill(0)
   });
+  // filters of the last request, i.e. the ones the displayed logs (and so the
+  // export) correspond to, as opposed to the unapplied values in the form
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const userTimeZone = moment.tz.guess();
 
   const fetchLogs = (
@@ -47,8 +50,9 @@ const CheckInLogPanel = ({
     newOrder = order,
     newOrderDir = orderDir,
     newFilters = filters
-  ) =>
-    getAttendeeCheckInLogs(
+  ) => {
+    setAppliedFilters(newFilters);
+    return getAttendeeCheckInLogs(
       attendeeId,
       newTerm,
       page,
@@ -57,6 +61,7 @@ const CheckInLogPanel = ({
       newOrderDir,
       newFilters
     );
+  };
 
   // reload on mount and every time the attendee is saved (refreshKey changes)
   useEffect(() => {
@@ -141,7 +146,7 @@ const CheckInLogPanel = ({
                 term,
                 order,
                 orderDir,
-                filters
+                appliedFilters
               )
             }
           >
