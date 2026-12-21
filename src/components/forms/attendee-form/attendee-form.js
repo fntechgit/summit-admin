@@ -457,7 +457,7 @@ const AttendeeForm = ({
             <CheckInLogPanel
               key={entity.id}
               attendeeId={entity.id}
-              refreshKey={`${entity.summit_hall_checked_in}-${entity.last_edited}`}
+              refreshKey={`${originalEntity.summit_hall_checked_in}-${originalEntity.last_edited}`}
               open={openSections.check_in_log}
               onToggle={(ev) => toggleSection("check_in_log", ev)}
             />

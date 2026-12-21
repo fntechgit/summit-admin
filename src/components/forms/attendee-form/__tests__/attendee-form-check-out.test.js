@@ -31,9 +31,10 @@ jest.mock("../../../notes/notes-panel", () => ({
   __esModule: true,
   default: () => null
 }));
+const mockCheckInLogPanel = jest.fn(() => null);
 jest.mock("../check-in-log-panel", () => ({
   __esModule: true,
-  default: () => null
+  default: (props) => mockCheckInLogPanel(props)
 }));
 
 // native select so the checked in dropdown can be driven from the test
@@ -80,7 +81,10 @@ const renderForm = (onSubmit = jest.fn()) =>
   );
 
 describe("AttendeeForm check out reason", () => {
-  beforeEach(() => Swal.fire.mockReset());
+  beforeEach(() => {
+    Swal.fire.mockReset();
+    mockCheckInLogPanel.mockClear();
+  });
 
   it("asks for a reason and submits it when checking out", async () => {
     Swal.fire.mockResolvedValue({ value: " left early " });
@@ -138,5 +142,34 @@ describe("AttendeeForm check out reason", () => {
     await userEvent.click(screen.getByRole("button", { name: "general.save" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("check_out_reason");
+  });
+
+  it("refreshes the log panel only when the saved entity comes back", async () => {
+    Swal.fire.mockResolvedValue({ value: "left early" });
+    const props = {
+      errors: {},
+      currentSummit: { id: 1, time_zone_id: "UTC" },
+      onSubmit: jest.fn()
+    };
+    const entity = { ...defaultEntity, last_edited: 100 };
+    const { rerender } = render(<AttendeeForm entity={entity} {...props} />);
+    const currentKey = () =>
+      mockCheckInLogPanel.mock.calls.at(-1)[0].refreshKey;
+    const initialKey = currentKey();
+
+    // unsaved dropdown change: the PUT has not created the log record yet
+    const select = screen.getByTestId("summit_hall_checked_in");
+    await userEvent.selectOptions(select, "false");
+    await waitFor(() => expect(select).toHaveValue("false"));
+    expect(currentKey()).toBe(initialKey);
+
+    // the save response arrives
+    rerender(
+      <AttendeeForm
+        entity={{ ...entity, summit_hall_checked_in: false, last_edited: 101 }}
+        {...props}
+      />
+    );
+    await waitFor(() => expect(currentKey()).not.toBe(initialKey));
   });
 });
