@@ -54,11 +54,8 @@ const EditCompanyPage = ({
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (!companyId) {
-      resetCompanyForm();
-    } else {
-      getCompany(companyId);
-    }
+    resetCompanyForm();
+    if (companyId) getCompany(companyId);
   }, [companyId]);
 
   useEffect(() => {
