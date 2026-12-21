@@ -83,7 +83,7 @@ describe("AttendeeForm check out reason", () => {
   beforeEach(() => Swal.fire.mockReset());
 
   it("asks for a reason and submits it when checking out", async () => {
-    Swal.fire.mockResolvedValue({ isConfirmed: true, value: " left early " });
+    Swal.fire.mockResolvedValue({ value: " left early " });
     const onSubmit = jest.fn();
     renderForm(onSubmit);
 
@@ -105,7 +105,7 @@ describe("AttendeeForm check out reason", () => {
   });
 
   it("keeps the attendee checked in when the prompt is cancelled", async () => {
-    Swal.fire.mockResolvedValue({ isConfirmed: false });
+    Swal.fire.mockResolvedValue({ dismiss: "cancel" });
     const onSubmit = jest.fn();
     renderForm(onSubmit);
 
@@ -125,7 +125,7 @@ describe("AttendeeForm check out reason", () => {
   });
 
   it("drops the reason when the attendee is checked in again", async () => {
-    Swal.fire.mockResolvedValue({ isConfirmed: true, value: "oops" });
+    Swal.fire.mockResolvedValue({ value: "oops" });
     const onSubmit = jest.fn();
     renderForm(onSubmit);
 

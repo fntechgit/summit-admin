@@ -106,7 +106,7 @@ const AttendeeForm = ({
   };
 
   const askCheckOutReason = async () => {
-    const { value, isConfirmed } = await Swal.fire({
+    const { value } = await Swal.fire({
       title: T.translate("edit_attendee.check_out_reason_title"),
       input: "textarea",
       inputPlaceholder: T.translate(
@@ -119,7 +119,8 @@ const AttendeeForm = ({
         T.translate("edit_attendee.check_out_reason_required")
     });
 
-    return isConfirmed ? value.trim() : null;
+    // sweetalert2 v8: confirm resolves to { value }, cancel to { dismiss }
+    return typeof value === "string" ? value.trim() : null;
   };
 
   const handleCheckedInChange = async (value) => {
