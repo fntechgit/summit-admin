@@ -10,10 +10,14 @@ const request = (requestId, extra = {}) => ({
   payload: { order: "created", orderDir: -1, term: "", requestId, ...extra }
 });
 
-const receive = (requestId, logId = 1) => ({
+const receive = (requestId, logId = 1, extra = {}) => ({
   type: RECEIVE_ATTENDEE_CHECK_IN_LOGS,
   payload: {
     requestId,
+    order: "created",
+    orderDir: -1,
+    term: "",
+    ...extra,
     response: {
       data: [{ id: logId, action: "CHECKED_IN", created: 1700000000 }],
       current_page: 1,
@@ -73,7 +77,7 @@ describe("attendeeCheckInLogReducer", () => {
     state = reducer(state, request(2, { term: "newer" }));
 
     // the older request finishes last
-    state = reducer(state, receive(2, 22));
+    state = reducer(state, receive(2, 22, { term: "newer" }));
     state = reducer(state, receive(1, 11));
 
     expect(state.logs.map((l) => l.id)).toEqual([22]);
@@ -109,5 +113,24 @@ describe("attendeeCheckInLogReducer", () => {
       { type: CLEAR_ATTENDEE_CHECK_IN_LOGS, payload: {} }
     );
     expect(state.logs).toEqual([]);
+  });
+
+  it("keeps the previous term and order when a request does not succeed", () => {
+    let state = reducer(undefined, request(1));
+    state = reducer(
+      state,
+      receive(1, 11, { term: "ann", order: "action", orderDir: 1 })
+    );
+
+    // a new search is sent but never answered (failed request)
+    state = reducer(
+      state,
+      request(2, { term: "bob", order: "created", orderDir: -1 })
+    );
+
+    expect(state.term).toBe("ann");
+    expect(state.order).toBe("action");
+    expect(state.orderDir).toBe(1);
+    expect(state.logs.map((l) => l.id)).toEqual([11]);
   });
 });

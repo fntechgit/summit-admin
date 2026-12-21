@@ -112,7 +112,14 @@ export const getAttendeeCheckInLogs =
     return getRequest(
       createAction(REQUEST_ATTENDEE_CHECK_IN_LOGS),
       ({ response }) =>
-        createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS)({ response, requestId }),
+        createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS)({
+          response,
+          requestId,
+          // what the response was requested with, kept once it is accepted
+          order,
+          orderDir,
+          term
+        }),
       `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees/${attendeeId}/check-in-logs`,
       authErrorHandler,
       { order, orderDir, term, filters, requestId }

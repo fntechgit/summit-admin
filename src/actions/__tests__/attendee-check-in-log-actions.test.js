@@ -67,6 +67,23 @@ describe("attendee check-in log actions", () => {
     expect(received.payload.response).toEqual({ data: [] });
   });
 
+  it("sends what the logs were requested with along the response", async () => {
+    const store = configureStore([thunk])({
+      currentSummitState: { currentSummit: { id: 7 } }
+    });
+
+    const actions = await run(store, 5, "ann", 2, 10, "action", 1, {});
+
+    const received = actions.find(
+      (a) => a.type === RECEIVE_ATTENDEE_CHECK_IN_LOGS
+    );
+    expect(received.payload).toMatchObject({
+      term: "ann",
+      order: "action",
+      orderDir: 1
+    });
+  });
+
   it("uses a new request id for every call", async () => {
     const store = configureStore([thunk])({
       currentSummitState: { currentSummit: { id: 7 } }

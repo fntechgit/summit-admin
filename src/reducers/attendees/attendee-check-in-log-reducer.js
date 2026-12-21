@@ -62,15 +62,20 @@ const attendeeCheckInLogReducer = (state = DEFAULT_STATE, action) => {
     case LOGOUT_USER:
       return DEFAULT_STATE;
     case REQUEST_ATTENDEE_CHECK_IN_LOGS: {
-      const { order, orderDir, term, requestId } = payload;
-      return { ...state, order, orderDir, term: term ?? "", requestId };
+      // order and term are kept only once their response is accepted, if the
+      // request fails the rows on screen still match them
+      return { ...state, requestId: payload.requestId };
     }
     case RECEIVE_ATTENDEE_CHECK_IN_LOGS: {
       // superseded by a newer request, or the panel was cleared meanwhile
       if (payload.requestId !== state.requestId) return state;
+      const { order, orderDir, term } = payload;
       const { data, current_page, last_page, total } = payload.response;
       return {
         ...state,
+        order,
+        orderDir,
+        term: term ?? "",
         logs: data.map(formatCheckInLog),
         currentPage: current_page,
         lastPage: last_page,
