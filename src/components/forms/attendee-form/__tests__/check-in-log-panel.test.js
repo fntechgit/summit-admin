@@ -39,7 +39,18 @@ jest.mock(
 );
 jest.mock("openstack-uicore-foundation/lib/components/table", () => ({
   __esModule: true,
-  default: () => null
+  default: ({ onSort }) => (
+    <button type="button" onClick={() => onSort(0, "action", 1)}>
+      sort
+    </button>
+  )
+}));
+jest.mock("react-bootstrap", () => ({
+  Pagination: ({ onSelect }) => (
+    <button type="button" onClick={() => onSelect(2)}>
+      page 2
+    </button>
+  )
 }));
 jest.mock("openstack-uicore-foundation/lib/components/inputs/dropdown", () => ({
   __esModule: true,
@@ -90,7 +101,14 @@ const fakeGetLogs =
         orderDir,
         term,
         filters,
-        response: { data: [], current_page: 1, last_page: 1, total: 0 }
+        response: {
+          data: [
+            { id: 1, action: "CHECKED_IN", source: "ADMIN_UI", created: 1 }
+          ],
+          current_page: 1,
+          last_page: 3,
+          total: 25
+        }
       }
     });
   };
@@ -154,5 +172,39 @@ describe("CheckInLogPanel export", () => {
     // the table still shows the rows of the filters that worked
     exportCsv();
     expect(exportedDates()).toEqual([0, 0]);
+  });
+
+  describe("sorting and paging", () => {
+    const lastRequest = () => {
+      const call = getAttendeeCheckInLogs.mock.calls.at(-1);
+      return {
+        page: call[2],
+        order: call[4],
+        orderDir: call[5],
+        dates: call[6].dateFilter
+      };
+    };
+
+    it("keep the applied filters until the new ones are applied", () => {
+      renderPanel();
+
+      // a date is picked but not applied
+      pickDateFrom();
+
+      fireEvent.click(screen.getByText("sort"));
+      expect(lastRequest()).toMatchObject({
+        order: "action",
+        orderDir: 1,
+        dates: [0, 0]
+      });
+
+      fireEvent.click(screen.getByText("page 2"));
+      expect(lastRequest()).toMatchObject({ page: 2, dates: [0, 0] });
+
+      // once applied, they follow the new filters
+      apply();
+      fireEvent.click(screen.getByText("page 2"));
+      expect(lastRequest()).toMatchObject({ page: 2, dates: [EPOCH_FROM, 0] });
+    });
   });
 });

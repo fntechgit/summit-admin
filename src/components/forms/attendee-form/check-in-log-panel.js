@@ -212,7 +212,9 @@ const CheckInLogPanel = ({
             options={tableOptions}
             data={rows}
             columns={columns}
-            onSort={(index, key, dir) => fetchLogs(term, currentPage, key, dir)}
+            onSort={(index, key, dir) =>
+              fetchLogs(term, currentPage, key, dir, appliedFilters)
+            }
           />
           <Pagination
             bsSize="medium"
@@ -225,7 +227,9 @@ const CheckInLogPanel = ({
             maxButtons={10}
             items={lastPage}
             activePage={currentPage}
-            onSelect={(page) => fetchLogs(term, page)}
+            onSelect={(page) =>
+              fetchLogs(term, page, order, orderDir, appliedFilters)
+            }
           />
         </>
       )}
