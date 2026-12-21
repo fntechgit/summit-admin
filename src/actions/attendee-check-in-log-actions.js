@@ -27,6 +27,11 @@ export const CLEAR_ATTENDEE_CHECK_IN_LOGS = "CLEAR_ATTENDEE_CHECK_IN_LOGS";
 export const REQUEST_ATTENDEE_CHECK_IN_LOGS = "REQUEST_ATTENDEE_CHECK_IN_LOGS";
 export const RECEIVE_ATTENDEE_CHECK_IN_LOGS = "RECEIVE_ATTENDEE_CHECK_IN_LOGS";
 
+// identifies the latest log request, so the reducer can discard the response
+// of a superseded one (other filters or another attendee) or one that
+// finishes after the panel was cleared
+let logRequestSeq = 0;
+
 export const parseCheckInLogFilters = (filters = {}, term = null) => {
   const filter = [];
 
@@ -89,6 +94,9 @@ export const getAttendeeCheckInLogs =
 
     dispatch(startLoading());
 
+    logRequestSeq += 1;
+    const requestId = logRequestSeq;
+
     const params = {
       ...buildParams(accessToken, filters, term, order, orderDir),
       page,
@@ -97,10 +105,11 @@ export const getAttendeeCheckInLogs =
 
     return getRequest(
       createAction(REQUEST_ATTENDEE_CHECK_IN_LOGS),
-      createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS),
+      ({ response }) =>
+        createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS)({ response, requestId }),
       `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees/${attendeeId}/check-in-logs`,
       authErrorHandler,
-      { order, orderDir, term, filters }
+      { order, orderDir, term, filters, requestId }
     )(params)(dispatch).then(() => {
       dispatch(stopLoading());
     });

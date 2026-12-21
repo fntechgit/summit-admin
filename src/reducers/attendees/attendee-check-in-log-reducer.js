@@ -29,7 +29,9 @@ const DEFAULT_STATE = {
   order: "created",
   orderDir: -1,
   term: "",
-  totalLogs: 0
+  totalLogs: 0,
+  // id of the latest request, responses carrying any other id are stale
+  requestId: null
 };
 
 export const formatActor = (log) => {
@@ -60,10 +62,12 @@ const attendeeCheckInLogReducer = (state = DEFAULT_STATE, action) => {
     case LOGOUT_USER:
       return DEFAULT_STATE;
     case REQUEST_ATTENDEE_CHECK_IN_LOGS: {
-      const { order, orderDir, term } = payload;
-      return { ...state, order, orderDir, term: term ?? "" };
+      const { order, orderDir, term, requestId } = payload;
+      return { ...state, order, orderDir, term: term ?? "", requestId };
     }
     case RECEIVE_ATTENDEE_CHECK_IN_LOGS: {
+      // superseded by a newer request, or the panel was cleared meanwhile
+      if (payload.requestId !== state.requestId) return state;
       const { data, current_page, last_page, total } = payload.response;
       return {
         ...state,

@@ -1,8 +1,27 @@
 import reducer, { formatActor } from "../attendee-check-in-log-reducer";
 import {
   CLEAR_ATTENDEE_CHECK_IN_LOGS,
+  REQUEST_ATTENDEE_CHECK_IN_LOGS,
   RECEIVE_ATTENDEE_CHECK_IN_LOGS
 } from "../../../actions/attendee-check-in-log-actions";
+
+const request = (requestId, extra = {}) => ({
+  type: REQUEST_ATTENDEE_CHECK_IN_LOGS,
+  payload: { order: "created", orderDir: -1, term: "", requestId, ...extra }
+});
+
+const receive = (requestId, logId = 1) => ({
+  type: RECEIVE_ATTENDEE_CHECK_IN_LOGS,
+  payload: {
+    requestId,
+    response: {
+      data: [{ id: logId, action: "CHECKED_IN", created: 1700000000 }],
+      current_page: 1,
+      last_page: 1,
+      total: 1
+    }
+  }
+});
 
 describe("attendeeCheckInLogReducer", () => {
   it("formats actor as member or falls back to client id", () => {
@@ -18,9 +37,11 @@ describe("attendeeCheckInLogReducer", () => {
   });
 
   it("stores formatted logs and pagination on receive", () => {
-    const state = reducer(undefined, {
+    const requested = reducer(undefined, request(1));
+    const state = reducer(requested, {
       type: RECEIVE_ATTENDEE_CHECK_IN_LOGS,
       payload: {
+        requestId: 1,
         response: {
           data: [
             {
@@ -45,6 +66,41 @@ describe("attendeeCheckInLogReducer", () => {
     expect(state.logs[0].actor_email).toBe("admin");
     expect(state.lastPage).toBe(3);
     expect(state.totalLogs).toBe(25);
+  });
+
+  it("ignores the response of a superseded request", () => {
+    let state = reducer(undefined, request(1));
+    state = reducer(state, request(2, { term: "newer" }));
+
+    // the older request finishes last
+    state = reducer(state, receive(2, 22));
+    state = reducer(state, receive(1, 11));
+
+    expect(state.logs.map((l) => l.id)).toEqual([22]);
+    expect(state.term).toBe("newer");
+  });
+
+  it("ignores a response that arrives after the panel was cleared", () => {
+    let state = reducer(undefined, request(1));
+    state = reducer(state, { type: CLEAR_ATTENDEE_CHECK_IN_LOGS, payload: {} });
+
+    state = reducer(state, receive(1));
+
+    expect(state.logs).toEqual([]);
+    expect(state.requestId).toBeNull();
+  });
+
+  it("does not show a previous attendee's logs on the next panel", () => {
+    // attendee A is requested, the panel is cleared and attendee B requested
+    let state = reducer(undefined, request(1));
+    state = reducer(state, { type: CLEAR_ATTENDEE_CHECK_IN_LOGS, payload: {} });
+    state = reducer(state, request(2));
+
+    state = reducer(state, receive(1, 11)); // A answers late
+    expect(state.logs).toEqual([]);
+
+    state = reducer(state, receive(2, 22));
+    expect(state.logs.map((l) => l.id)).toEqual([22]);
   });
 
   it("resets on clear", () => {
