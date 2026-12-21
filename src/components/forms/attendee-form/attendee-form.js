@@ -78,6 +78,9 @@ const AttendeeForm = ({
     extra_questions: false
   });
   const formRef = useRef(null);
+  // latest attendee shown, async handlers compare against it after an await
+  const currentAttendeeId = useRef(entity.id);
+  currentAttendeeId.current = entity.id;
 
   useEffect(() => {
     if (!shallowEqual(originalEntity, entityProp)) {
@@ -126,8 +129,11 @@ const AttendeeForm = ({
   const handleCheckedInChange = async (value) => {
     if (!value && originalEntity.summit_hall_checked_in) {
       // checking out requires a reason, if cancelled the dropdown stays as is
+      const attendeeId = entity.id;
       const reason = await askCheckOutReason();
       if (reason === null) return;
+      // the form received another attendee while the prompt was open
+      if (currentAttendeeId.current !== attendeeId) return;
       setEntity((prev) => ({
         ...prev,
         summit_hall_checked_in: value,

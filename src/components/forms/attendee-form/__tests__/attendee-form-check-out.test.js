@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import Swal from "sweetalert2";
@@ -171,5 +171,54 @@ describe("AttendeeForm check out reason", () => {
       />
     );
     await waitFor(() => expect(currentKey()).not.toBe(initialKey));
+  });
+
+  it("ignores the reason when the form shows another attendee by then", async () => {
+    let confirmReason;
+    Swal.fire.mockReturnValue(
+      new Promise((resolve) => {
+        confirmReason = resolve;
+      })
+    );
+    const onSubmit = jest.fn();
+    const props = {
+      errors: {},
+      currentSummit: { id: 1, time_zone_id: "UTC" },
+      onSubmit
+    };
+    const { rerender } = render(
+      <AttendeeForm entity={defaultEntity} {...props} />
+    );
+
+    // the prompt for attendee 1 is open...
+    await userEvent.selectOptions(
+      screen.getByTestId("summit_hall_checked_in"),
+      "false"
+    );
+    await waitFor(() => expect(Swal.fire).toHaveBeenCalledTimes(1));
+
+    // ...and the form is handed attendee 2, who is checked in as well
+    rerender(
+      <AttendeeForm
+        entity={{ ...defaultEntity, id: 2, first_name: "John" }}
+        {...props}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("John")).toBeInTheDocument()
+    );
+
+    // the reason typed for attendee 1 is confirmed now
+    await act(async () => {
+      confirmReason({ value: "left early" });
+    });
+
+    expect(screen.getByTestId("summit_hall_checked_in")).toHaveValue("true");
+    await userEvent.click(screen.getByRole("button", { name: "general.save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const payload = onSubmit.mock.calls[0][0];
+    expect(payload.id).toBe(2);
+    expect(payload).not.toHaveProperty("summit_hall_checked_in");
+    expect(payload).not.toHaveProperty("check_out_reason");
   });
 });
