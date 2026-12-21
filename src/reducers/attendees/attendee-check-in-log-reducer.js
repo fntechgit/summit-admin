@@ -29,6 +29,8 @@ const DEFAULT_STATE = {
   order: "created",
   orderDir: -1,
   term: "",
+  // filters of the response on screen, what an export has to use
+  appliedFilters: { action: null, dateFilter: [0, 0] },
   totalLogs: 0,
   // id of the latest request, responses carrying any other id are stale
   requestId: null
@@ -69,13 +71,14 @@ const attendeeCheckInLogReducer = (state = DEFAULT_STATE, action) => {
     case RECEIVE_ATTENDEE_CHECK_IN_LOGS: {
       // superseded by a newer request, or the panel was cleared meanwhile
       if (payload.requestId !== state.requestId) return state;
-      const { order, orderDir, term } = payload;
+      const { order, orderDir, term, filters } = payload;
       const { data, current_page, last_page, total } = payload.response;
       return {
         ...state,
         order,
         orderDir,
         term: term ?? "",
+        appliedFilters: filters ?? DEFAULT_STATE.appliedFilters,
         logs: data.map(formatCheckInLog),
         currentPage: current_page,
         lastPage: last_page,

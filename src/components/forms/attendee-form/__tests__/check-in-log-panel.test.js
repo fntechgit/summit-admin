@@ -2,11 +2,15 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider } from "react-redux";
-import configureStore from "redux-mock-store";
+import { createStore, combineReducers, applyMiddleware } from "redux";
+import thunk from "redux-thunk";
 import CheckInLogPanel from "../check-in-log-panel";
+import attendeeCheckInLogReducer from "../../../../reducers/attendees/attendee-check-in-log-reducer";
 import {
   getAttendeeCheckInLogs,
-  exportAttendeeCheckInLogs
+  exportAttendeeCheckInLogs,
+  REQUEST_ATTENDEE_CHECK_IN_LOGS,
+  RECEIVE_ATTENDEE_CHECK_IN_LOGS
 } from "../../../../actions/attendee-check-in-log-actions";
 
 jest.mock("i18n-react/dist/i18n-react", () => ({
@@ -16,7 +20,8 @@ jest.mock("i18n-react/dist/i18n-react", () => ({
 
 jest.mock("../../../../actions/attendee-check-in-log-actions", () => ({
   __esModule: true,
-  getAttendeeCheckInLogs: jest.fn(() => ({ type: "TEST_GET_LOGS" })),
+  ...jest.requireActual("../../../../actions/attendee-check-in-log-actions"),
+  getAttendeeCheckInLogs: jest.fn(),
   exportAttendeeCheckInLogs: jest.fn(() => ({ type: "TEST_EXPORT_LOGS" })),
   clearAttendeeCheckInLogs: jest.fn(() => ({ type: "TEST_CLEAR_LOGS" }))
 }));
@@ -68,19 +73,33 @@ jest.mock(
 
 const EPOCH_FROM = 1700000000;
 
+// stands in for the API: every call is a request that is answered, or not
+let requestSeq = 0;
+let failRequests = false;
+const fakeGetLogs =
+  (attendeeId, term, page, perPage, order, orderDir, filters) => (dispatch) => {
+    requestSeq += 1;
+    const requestId = requestSeq;
+    dispatch({ type: REQUEST_ATTENDEE_CHECK_IN_LOGS, payload: { requestId } });
+    if (failRequests) return;
+    dispatch({
+      type: RECEIVE_ATTENDEE_CHECK_IN_LOGS,
+      payload: {
+        requestId,
+        order,
+        orderDir,
+        term,
+        filters,
+        response: { data: [], current_page: 1, last_page: 1, total: 0 }
+      }
+    });
+  };
+
 const renderPanel = () => {
-  const store = configureStore([])({
-    attendeeCheckInLogState: {
-      logs: [],
-      currentPage: 1,
-      lastPage: 1,
-      perPage: 10,
-      order: "created",
-      orderDir: -1,
-      term: "",
-      totalLogs: 0
-    }
-  });
+  const store = createStore(
+    combineReducers({ attendeeCheckInLogState: attendeeCheckInLogReducer }),
+    applyMiddleware(thunk)
+  );
   return render(
     <Provider store={store}>
       <CheckInLogPanel attendeeId={5} refreshKey="k" open onToggle={() => {}} />
@@ -88,11 +107,23 @@ const renderPanel = () => {
   );
 };
 
-const lastExportFilters = () => exportAttendeeCheckInLogs.mock.calls.at(-1)[4];
+const exportedDates = () =>
+  exportAttendeeCheckInLogs.mock.calls.at(-1)[4].dateFilter;
+
+const pickDateFrom = () =>
+  fireEvent.change(screen.getByTestId("checkInLogDateFrom"), {
+    target: { value: String(EPOCH_FROM) }
+  });
+const apply = () =>
+  fireEvent.click(screen.getByText("check_in_log_panel.apply_filters"));
+const exportCsv = () => fireEvent.click(screen.getByText("general.export"));
 
 describe("CheckInLogPanel export", () => {
   beforeEach(() => {
-    getAttendeeCheckInLogs.mockClear();
+    requestSeq = 0;
+    failRequests = false;
+    getAttendeeCheckInLogs.mockReset();
+    getAttendeeCheckInLogs.mockImplementation(fakeGetLogs);
     exportAttendeeCheckInLogs.mockClear();
   });
 
@@ -101,22 +132,27 @@ describe("CheckInLogPanel export", () => {
     expect(getAttendeeCheckInLogs).toHaveBeenCalledTimes(1);
 
     // pick a date but do not apply it
-    fireEvent.change(screen.getByTestId("checkInLogDateFrom"), {
-      target: { value: String(EPOCH_FROM) }
-    });
-    fireEvent.click(screen.getByText("general.export"));
-
-    expect(lastExportFilters().dateFilter).toEqual([0, 0]);
+    pickDateFrom();
+    exportCsv();
+    expect(exportedDates()).toEqual([0, 0]);
 
     // apply, now the export follows the displayed logs
-    fireEvent.click(screen.getByText("check_in_log_panel.apply_filters"));
+    apply();
     expect(getAttendeeCheckInLogs).toHaveBeenCalledTimes(2);
-    expect(getAttendeeCheckInLogs.mock.calls[1][6].dateFilter).toEqual([
-      EPOCH_FROM,
-      0
-    ]);
+    exportCsv();
+    expect(exportedDates()).toEqual([EPOCH_FROM, 0]);
+  });
 
-    fireEvent.click(screen.getByText("general.export"));
-    expect(lastExportFilters().dateFilter).toEqual([EPOCH_FROM, 0]);
+  it("keeps exporting the filters on screen when applying new ones fails", () => {
+    renderPanel();
+
+    pickDateFrom();
+    failRequests = true;
+    apply();
+    expect(getAttendeeCheckInLogs).toHaveBeenCalledTimes(2);
+
+    // the table still shows the rows of the filters that worked
+    exportCsv();
+    expect(exportedDates()).toEqual([0, 0]);
   });
 });

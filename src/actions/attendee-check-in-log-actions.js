@@ -118,7 +118,8 @@ export const getAttendeeCheckInLogs =
           // what the response was requested with, kept once it is accepted
           order,
           orderDir,
-          term
+          term,
+          filters
         }),
       `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees/${attendeeId}/check-in-logs`,
       authErrorHandler,

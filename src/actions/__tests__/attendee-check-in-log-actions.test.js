@@ -72,7 +72,8 @@ describe("attendee check-in log actions", () => {
       currentSummitState: { currentSummit: { id: 7 } }
     });
 
-    const actions = await run(store, 5, "ann", 2, 10, "action", 1, {});
+    const filters = { action: "CHECKED_IN", dateFilter: [1, 2] };
+    const actions = await run(store, 5, "ann", 2, 10, "action", 1, filters);
 
     const received = actions.find(
       (a) => a.type === RECEIVE_ATTENDEE_CHECK_IN_LOGS
@@ -80,7 +81,8 @@ describe("attendee check-in log actions", () => {
     expect(received.payload).toMatchObject({
       term: "ann",
       order: "action",
-      orderDir: 1
+      orderDir: 1,
+      filters
     });
   });
 

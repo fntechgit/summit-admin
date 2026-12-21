@@ -133,4 +133,29 @@ describe("attendeeCheckInLogReducer", () => {
     expect(state.orderDir).toBe(1);
     expect(state.logs.map((l) => l.id)).toEqual([11]);
   });
+
+  it("snapshots the filters of the accepted response only", () => {
+    const applied = { action: "CHECKED_OUT", dateFilter: [10, 20] };
+    let state = reducer(undefined, request(1));
+    state = reducer(state, receive(1, 11, { filters: applied }));
+    expect(state.appliedFilters).toEqual(applied);
+
+    // a request with other filters that is not answered changes nothing
+    state = reducer(state, request(2));
+    expect(state.appliedFilters).toEqual(applied);
+
+    // a superseded response does not change it either
+    state = reducer(state, request(3));
+    state = reducer(
+      state,
+      receive(2, 22, { filters: { action: null, dateFilter: [0, 0] } })
+    );
+    expect(state.appliedFilters).toEqual(applied);
+
+    state = reducer(
+      state,
+      receive(3, 33, { filters: { action: null, dateFilter: [0, 0] } })
+    );
+    expect(state.appliedFilters).toEqual({ action: null, dateFilter: [0, 0] });
+  });
 });
