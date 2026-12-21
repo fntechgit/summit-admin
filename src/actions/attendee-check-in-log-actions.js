@@ -20,19 +20,17 @@ import {
   escapeFilterValue,
   getCSV
 } from "openstack-uicore-foundation/lib/utils/actions";
-import { getAccessTokenSafely } from "../utils/methods";
+import { getAccessTokenSafely, sequenced } from "../utils/methods";
 import { DEFAULT_CURRENT_PAGE, DEFAULT_PER_PAGE } from "../utils/constants";
 
 export const CLEAR_ATTENDEE_CHECK_IN_LOGS = "CLEAR_ATTENDEE_CHECK_IN_LOGS";
 export const REQUEST_ATTENDEE_CHECK_IN_LOGS = "REQUEST_ATTENDEE_CHECK_IN_LOGS";
 export const RECEIVE_ATTENDEE_CHECK_IN_LOGS = "RECEIVE_ATTENDEE_CHECK_IN_LOGS";
 
-// identifies the latest log request, so the reducer can discard the response
-// of a superseded one (other filters or another attendee) or one that
-// finishes after the panel was cleared. The id is reserved when the thunk
-// starts, clearing the panel advances it too, so a request still waiting for
-// its access token knows whether it is still the current one
-let logRequestSeq = 0;
+// only the latest log request may touch the state: a superseded one (other
+// filters or another attendee) or one still running when the panel is cleared
+// dispatches nothing, its response, error and loader included
+const logsSeq = sequenced();
 
 export const parseCheckInLogFilters = (filters = {}, term = null) => {
   const filter = [];
@@ -76,7 +74,8 @@ const buildParams = (accessToken, filters, term, order, orderDir) => {
 };
 
 export const clearAttendeeCheckInLogs = () => (dispatch) => {
-  logRequestSeq += 1;
+  // supersedes the pending request, if any
+  logsSeq(dispatch);
   dispatch(createAction(CLEAR_ATTENDEE_CHECK_IN_LOGS)({}));
 };
 
@@ -91,17 +90,16 @@ export const getAttendeeCheckInLogs =
     filters = {}
   ) =>
   async (dispatch, getState) => {
-    logRequestSeq += 1;
-    const requestId = logRequestSeq;
+    const { isCurrent, guardedDispatch } = logsSeq(dispatch);
 
     const { currentSummitState } = getState();
     const accessToken = await getAccessTokenSafely();
     const { currentSummit } = currentSummitState;
 
     // superseded by a newer request or the panel was cleared while waiting
-    if (requestId !== logRequestSeq) return null;
+    if (!isCurrent()) return Promise.resolve();
 
-    dispatch(startLoading());
+    guardedDispatch(startLoading());
 
     const params = {
       ...buildParams(accessToken, filters, term, order, orderDir),
@@ -109,24 +107,26 @@ export const getAttendeeCheckInLogs =
       per_page: perPage
     };
 
-    return getRequest(
-      createAction(REQUEST_ATTENDEE_CHECK_IN_LOGS),
-      ({ response }) =>
-        createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS)({
-          response,
-          requestId,
-          // what the response was requested with, kept once it is accepted
-          order,
-          orderDir,
-          term,
-          filters
-        }),
-      `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees/${attendeeId}/check-in-logs`,
-      authErrorHandler,
-      { order, orderDir, term, filters, requestId }
-    )(params)(dispatch).then(() => {
-      dispatch(stopLoading());
-    });
+    return (
+      getRequest(
+        createAction(REQUEST_ATTENDEE_CHECK_IN_LOGS),
+        ({ response }) =>
+          createAction(RECEIVE_ATTENDEE_CHECK_IN_LOGS)({
+            response,
+            // what the response was requested with, kept once it is accepted
+            order,
+            orderDir,
+            term,
+            filters
+          }),
+        `${window.API_BASE_URL}/api/v1/summits/${currentSummit.id}/attendees/${attendeeId}/check-in-logs`,
+        authErrorHandler,
+        { order, orderDir, term, filters }
+      )(params)(guardedDispatch)
+        // getRequest rejects after its error handler ran
+        .catch(() => {})
+        .finally(() => guardedDispatch(stopLoading()))
+    );
   };
 
 export const exportAttendeeCheckInLogs =

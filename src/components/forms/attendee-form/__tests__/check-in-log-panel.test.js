@@ -85,18 +85,14 @@ jest.mock(
 const EPOCH_FROM = 1700000000;
 
 // stands in for the API: every call is a request that is answered, or not
-let requestSeq = 0;
 let failRequests = false;
 const fakeGetLogs =
   (attendeeId, term, page, perPage, order, orderDir, filters) => (dispatch) => {
-    requestSeq += 1;
-    const requestId = requestSeq;
-    dispatch({ type: REQUEST_ATTENDEE_CHECK_IN_LOGS, payload: { requestId } });
+    dispatch({ type: REQUEST_ATTENDEE_CHECK_IN_LOGS, payload: {} });
     if (failRequests) return;
     dispatch({
       type: RECEIVE_ATTENDEE_CHECK_IN_LOGS,
       payload: {
-        requestId,
         order,
         orderDir,
         term,
@@ -138,7 +134,6 @@ const exportCsv = () => fireEvent.click(screen.getByText("general.export"));
 
 describe("CheckInLogPanel export", () => {
   beforeEach(() => {
-    requestSeq = 0;
     failRequests = false;
     getAttendeeCheckInLogs.mockReset();
     getAttendeeCheckInLogs.mockImplementation(fakeGetLogs);

@@ -15,7 +15,6 @@ import moment from "moment-timezone";
 import { LOGOUT_USER } from "openstack-uicore-foundation/lib/security/actions";
 import {
   CLEAR_ATTENDEE_CHECK_IN_LOGS,
-  REQUEST_ATTENDEE_CHECK_IN_LOGS,
   RECEIVE_ATTENDEE_CHECK_IN_LOGS
 } from "../../actions/attendee-check-in-log-actions";
 import { SET_CURRENT_SUMMIT } from "../../actions/summit-actions";
@@ -31,9 +30,7 @@ const DEFAULT_STATE = {
   term: "",
   // filters of the response on screen, what an export has to use
   appliedFilters: { action: null, dateFilter: [0, 0] },
-  totalLogs: 0,
-  // id of the latest request, responses carrying any other id are stale
-  requestId: null
+  totalLogs: 0
 };
 
 export const formatActor = (log) => {
@@ -63,14 +60,10 @@ const attendeeCheckInLogReducer = (state = DEFAULT_STATE, action) => {
     case CLEAR_ATTENDEE_CHECK_IN_LOGS:
     case LOGOUT_USER:
       return DEFAULT_STATE;
-    case REQUEST_ATTENDEE_CHECK_IN_LOGS: {
-      // order and term are kept only once their response is accepted, if the
-      // request fails the rows on screen still match them
-      return { ...state, requestId: payload.requestId };
-    }
     case RECEIVE_ATTENDEE_CHECK_IN_LOGS: {
-      // superseded by a newer request, or the panel was cleared meanwhile
-      if (payload.requestId !== state.requestId) return state;
+      // order, term and filters are kept only once their response arrives
+      // (stale responses never get here, see logsSeq): if a request fails the
+      // rows on screen still match them
       const { order, orderDir, term, filters } = payload;
       const { data, current_page, last_page, total } = payload.response;
       return {
