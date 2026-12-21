@@ -7,6 +7,7 @@ import flushPromises from "flush-promises";
 import { getRequest } from "openstack-uicore-foundation/lib/utils/actions";
 import {
   getAttendeeCheckInLogs,
+  clearAttendeeCheckInLogs,
   REQUEST_ATTENDEE_CHECK_IN_LOGS,
   RECEIVE_ATTENDEE_CHECK_IN_LOGS
 } from "../attendee-check-in-log-actions";
@@ -36,6 +37,7 @@ describe("attendee check-in log actions", () => {
   beforeEach(() => {
     window.API_BASE_URL = "http://api.test";
     jest.spyOn(methods, "getAccessTokenSafely").mockResolvedValue("token");
+    getRequest.mockReset();
     getRequest.mockImplementation(getRequestMock);
   });
 
@@ -78,5 +80,54 @@ describe("attendee check-in log actions", () => {
       list.find((a) => a.type === REQUEST_ATTENDEE_CHECK_IN_LOGS).payload
         .requestId;
     expect(id(second)).toBeGreaterThan(id(first));
+  });
+
+  describe("while waiting for the access token", () => {
+    const deferred = () => {
+      let resolve;
+      const promise = new Promise((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+    const requests = (store) =>
+      store
+        .getActions()
+        .filter((a) => a.type === REQUEST_ATTENDEE_CHECK_IN_LOGS);
+
+    it("does not fire a request for a panel that was cleared meanwhile", async () => {
+      const token = deferred();
+      methods.getAccessTokenSafely.mockReturnValueOnce(token.promise);
+      const store = configureStore([thunk])({
+        currentSummitState: { currentSummit: { id: 7 } }
+      });
+
+      const pending = store.dispatch(getAttendeeCheckInLogs(5));
+      store.dispatch(clearAttendeeCheckInLogs());
+      token.resolve("token");
+      await pending;
+      await flushPromises();
+
+      expect(requests(store)).toHaveLength(0);
+      expect(getRequest).not.toHaveBeenCalled();
+    });
+
+    it("keeps the call order when an older request resumes last", async () => {
+      const token = deferred();
+      methods.getAccessTokenSafely.mockReturnValueOnce(token.promise);
+      const store = configureStore([thunk])({
+        currentSummitState: { currentSummit: { id: 7 } }
+      });
+
+      const first = store.dispatch(getAttendeeCheckInLogs(5)); // attendee A
+      await store.dispatch(getAttendeeCheckInLogs(6)); // attendee B
+      token.resolve("token");
+      await first;
+      await flushPromises();
+
+      // only the newest one went out, the older one must not override it
+      expect(requests(store)).toHaveLength(1);
+      expect(getRequest).toHaveBeenCalledTimes(1);
+    });
   });
 });

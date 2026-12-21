@@ -29,7 +29,9 @@ export const RECEIVE_ATTENDEE_CHECK_IN_LOGS = "RECEIVE_ATTENDEE_CHECK_IN_LOGS";
 
 // identifies the latest log request, so the reducer can discard the response
 // of a superseded one (other filters or another attendee) or one that
-// finishes after the panel was cleared
+// finishes after the panel was cleared. The id is reserved when the thunk
+// starts, clearing the panel advances it too, so a request still waiting for
+// its access token knows whether it is still the current one
 let logRequestSeq = 0;
 
 export const parseCheckInLogFilters = (filters = {}, term = null) => {
@@ -74,6 +76,7 @@ const buildParams = (accessToken, filters, term, order, orderDir) => {
 };
 
 export const clearAttendeeCheckInLogs = () => (dispatch) => {
+  logRequestSeq += 1;
   dispatch(createAction(CLEAR_ATTENDEE_CHECK_IN_LOGS)({}));
 };
 
@@ -88,14 +91,17 @@ export const getAttendeeCheckInLogs =
     filters = {}
   ) =>
   async (dispatch, getState) => {
+    logRequestSeq += 1;
+    const requestId = logRequestSeq;
+
     const { currentSummitState } = getState();
     const accessToken = await getAccessTokenSafely();
     const { currentSummit } = currentSummitState;
 
-    dispatch(startLoading());
+    // superseded by a newer request or the panel was cleared while waiting
+    if (requestId !== logRequestSeq) return null;
 
-    logRequestSeq += 1;
-    const requestId = logRequestSeq;
+    dispatch(startLoading());
 
     const params = {
       ...buildParams(accessToken, filters, term, order, orderDir),
