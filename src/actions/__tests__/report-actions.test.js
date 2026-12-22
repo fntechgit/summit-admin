@@ -9,14 +9,18 @@ import {
 } from "openstack-uicore-foundation/lib/utils/actions";
 import * as methods from "../../utils/methods";
 import {
+  exportFeedbackGroupReport,
   exportRoomManifestReport,
   exportSingleTagReport,
   getRoomManifestReport,
   getSingleTagReport,
   getSingleTagReportTag,
+  getFeedbackGroupReport,
   RECEIVE_ROOM_MANIFEST_REPORT,
   RECEIVE_SINGLE_TAG_REPORT,
   RECEIVE_SINGLE_TAG_REPORT_TAG,
+  RECEIVE_FEEDBACK_GROUP_REPORT,
+  REQUEST_FEEDBACK_GROUP_REPORT,
   REQUEST_ROOM_MANIFEST_REPORT
 } from "../report-actions";
 
@@ -33,6 +37,23 @@ jest.mock("i18n-react/dist/i18n-react", () => ({
 }));
 
 const mockStore = configureStore([thunk]);
+
+// call 1 waits until released, so call 2 finishes first
+const mockSupersededFirstCall = (freshResponse) => {
+  const sentParams = [];
+  let release;
+  getRequest.mockImplementation(() => (params) => () => {
+    sentParams.push(params);
+    if (sentParams.length === 1) {
+      return new Promise((resolve) => {
+        release = () =>
+          resolve({ response: { last_page: 1, data: [{ id: "stale" }] } });
+      });
+    }
+    return Promise.resolve({ response: freshResponse(params) });
+  });
+  return { sentParams, releaseStale: () => release() };
+};
 
 describe("report actions", () => {
   beforeEach(() => {
@@ -413,6 +434,102 @@ describe("report actions", () => {
     ]);
     expect(downloadFileByContent).toHaveBeenCalledWith(
       "1-room-manifest-report.csv",
+      expect.stringMatching(/^\uFEFF/),
+      "text/csv;charset=utf-8"
+    );
+  });
+
+  it("loads the group's events with their feedback, unpublished included, starts loading before the token resolves and drops a superseded call's late response", async () => {
+    const { sentParams, releaseStale } = mockSupersededFirstCall((params) => ({
+      last_page: 2,
+      data: [
+        {
+          id: params.page * 10,
+          title: "Keynote",
+          feedback: [{ id: params.page, rate: 4 }]
+        },
+        { id: params.page * 10 + 1, title: "Lunch" }
+      ]
+    }));
+
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } }
+    });
+    const stalePromise = store.dispatch(getFeedbackGroupReport("speaker", "1"));
+    expect(store.getActions().map((a) => a.type)).toEqual([
+      START_LOADING,
+      REQUEST_FEEDBACK_GROUP_REPORT
+    ]);
+    await flushPromises();
+
+    await store.dispatch(getFeedbackGroupReport("track", "3"));
+    releaseStale();
+    await stalePromise;
+    await flushPromises();
+
+    expect(sentParams[0]["filter[]"]).toEqual(["speaker_id==1"]);
+    expect(sentParams[1]).toMatchObject({
+      "filter[]": ["track_id==3"],
+      expand: "feedback,feedback.owner,speakers,moderator"
+    });
+    const actions = store.getActions();
+    const receives = actions.filter(
+      (a) => a.type === RECEIVE_FEEDBACK_GROUP_REPORT
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0].payload.feedback).toEqual([
+      { id: 1, rate: 4, event: { id: 10, title: "Keynote" } },
+      { id: 2, rate: 4, event: { id: 20, title: "Keynote" } }
+    ]);
+    expect(actions[actions.length - 1].type).toBe(STOP_LOADING);
+  });
+
+  it("exports the searched feedback in the page's rate order", () => {
+    const toCSVSpy = jest.spyOn(methods, "toCSV");
+    const store = mockStore({
+      currentSummitState: { currentSummit: { id: 1 } },
+      feedbackGroupReportState: {
+        feedback: [
+          {
+            rate: 2,
+            presentation: "Keynote",
+            speakers: "Ann Lee",
+            critic: "Bob Ray",
+            note: "ok"
+          },
+          {
+            rate: 5,
+            presentation: "Panel",
+            speakers: "Joe Doe",
+            critic: "Ann Hill",
+            note: "great"
+          },
+          {
+            rate: 1,
+            presentation: "Demo",
+            speakers: "Joe Doe",
+            critic: "Cy Fox",
+            note: "meh"
+          }
+        ]
+      }
+    });
+
+    store.dispatch(exportFeedbackGroupReport("speaker", "9", "ANN", -1));
+
+    expect(toCSVSpy).toHaveBeenCalledWith([
+      [
+        "reports.columns.rate",
+        "reports.columns.presentation",
+        "reports.columns.speakers",
+        "reports.columns.critic",
+        "reports.columns.note"
+      ],
+      [5, "Panel", "Joe Doe", "Ann Hill", "great"],
+      [2, "Keynote", "Ann Lee", "Bob Ray", "ok"]
+    ]);
+    expect(downloadFileByContent).toHaveBeenCalledWith(
+      "1-speaker-9-feedback-report.csv",
       expect.stringMatching(/^\uFEFF/),
       "text/csv;charset=utf-8"
     );
