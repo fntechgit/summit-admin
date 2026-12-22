@@ -9,7 +9,7 @@ import UploadInput from "openstack-uicore-foundation/lib/components/inputs/uploa
 import { downloadFileByContent } from "openstack-uicore-foundation/lib/utils/actions";
 
 const CSV_TEMPLATE =
-  "\"company\",\"tier\"\n\"Acme Robotics\",\"Gold\"\n\"Globex, Inc.\",\"Gold|Silver\"\n";
+  '"company","tier"\n"Acme Robotics","Gold"\n"Globex, Inc.","Gold|Silver"\n';
 const TEMPLATE_FILE_NAME = "sponsors-template.csv";
 const CSV_MIME = "text/csv;charset=utf-8";
 

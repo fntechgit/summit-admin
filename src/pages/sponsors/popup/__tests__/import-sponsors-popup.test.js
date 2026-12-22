@@ -12,7 +12,7 @@ jest.mock("openstack-uicore-foundation/lib/utils/actions", () => ({
 }));
 
 const EXPECTED_TEMPLATE =
-  "\"company\",\"tier\"\n\"Acme Robotics\",\"Gold\"\n\"Globex, Inc.\",\"Gold|Silver\"\n";
+  '"company","tier"\n"Acme Robotics","Gold"\n"Globex, Inc.","Gold|Silver"\n';
 
 jest.mock("i18n-react/dist/i18n-react", () => ({
   __esModule: true,
@@ -128,13 +128,13 @@ describe("ImportSponsorsPopup", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText("sponsor_list.import.action_skip_duplicate:{\"row\":2}")
+        screen.getByText('sponsor_list.import.action_skip_duplicate:{"row":2}')
       ).toBeInTheDocument()
     );
     expect(onPreview).toHaveBeenCalledTimes(1);
     expect(onPreview.mock.calls[0][0].name).toBe("a.csv");
     expect(
-      screen.getAllByText("sponsor_list.import.action_create:{\"row\":null}")
+      screen.getAllByText('sponsor_list.import.action_create:{"row":null}')
     ).toHaveLength(2);
     expect(screen.getAllByText("sponsor_list.import.new_company")).toHaveLength(
       3
@@ -146,7 +146,7 @@ describe("ImportSponsorsPopup", () => {
 
     const message = screen.getByText("Unknown tier Platinum");
     expect(
-      message.parentElement.querySelector("[data-testid=\"ErrorOutlineIcon\"]")
+      message.parentElement.querySelector('[data-testid="ErrorOutlineIcon"]')
     ).not.toBeNull();
     expect(screen.getAllByTestId("ErrorOutlineIcon")).toHaveLength(1);
   });
@@ -171,7 +171,7 @@ describe("ImportSponsorsPopup", () => {
   it("warns about new companies only in the preview", async () => {
     const user = userEvent.setup();
     const warning =
-      "sponsor_list.import.new_companies_warning:{\"companies_created\":2}";
+      'sponsor_list.import.new_companies_warning:{"companies_created":2}';
     const onPreview = jest
       .fn()
       .mockResolvedValue(
@@ -260,10 +260,10 @@ describe("ImportSponsorsPopup", () => {
     );
 
     expect(
-      await screen.findByText("sponsor_list.import.action_created:{\"row\":null}")
+      await screen.findByText('sponsor_list.import.action_created:{"row":null}')
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("sponsor_list.import.action_create:{\"row\":null}")
+      screen.queryByText('sponsor_list.import.action_create:{"row":null}')
     ).not.toBeInTheDocument();
   });
 
@@ -383,13 +383,13 @@ describe("ImportSponsorsPopup", () => {
 
     expect(
       await screen.findByText(
-        "sponsor_list.import.not_imported_warning:{\"not_attempted\":2}"
+        'sponsor_list.import.not_imported_warning:{"not_attempted":2}'
       )
     ).toBeInTheDocument();
     expect(screen.getByText("could not confirm")).toBeInTheDocument();
     expect(
       screen.getAllByText(
-        "sponsor_list.import.action_not_attempted:{\"row\":null}"
+        'sponsor_list.import.action_not_attempted:{"row":null}'
       )
     ).toHaveLength(2);
   });
