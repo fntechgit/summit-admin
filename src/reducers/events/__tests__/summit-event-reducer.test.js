@@ -1,8 +1,13 @@
 import summitEventReducer from "../summit-event-reducer";
 import {
+  RECEIVE_EVENT,
   SUBMISSION_PERIOD_REOPENED,
   SUBMISSION_PERIOD_CLOSED
 } from "../../../actions/event-actions";
+import {
+  EVENT_MATERIAL_ADDED,
+  EVENT_MATERIAL_UPDATED
+} from "../../../actions/event-material-actions";
 
 describe("summitEventReducer submission period", () => {
   const stateForEvent = (id, overrides = {}) => ({
@@ -104,5 +109,77 @@ describe("summitEventReducer submission period", () => {
     expect(next.entity.submission_reopened_until).toBe("");
     expect(next.entity.submission_reopened_by_id).toBe(0);
     expect(next.entity.submission_reopened_by).toBeNull();
+  });
+});
+
+describe("summitEventReducer materials", () => {
+  const SLIDE_URL =
+    "https://cdn.example.com/summits/13/slides/deck-v2.pdf?Expires=1&Signature=abc";
+
+  // as summit-api serializes a slide with a file: no filename, URL in link
+  const slideWithFile = {
+    id: 24923,
+    class_name: "PresentationSlide",
+    name: "Deck",
+    display_on_site: true,
+    link: SLIDE_URL,
+    has_file: true
+  };
+
+  const findMaterial = (state, id) =>
+    state.entity.materials.find((m) => m.id === id);
+
+  it("derives the filename of a slide with a file when the event loads", () => {
+    const next = summitEventReducer(undefined, {
+      type: RECEIVE_EVENT,
+      payload: {
+        response: {
+          id: 8372,
+          slides: [slideWithFile],
+          links: [
+            {
+              id: 2,
+              class_name: "PresentationLink",
+              link: "https://example.com/talk",
+              has_file: false
+            }
+          ],
+          media_uploads: [
+            {
+              id: 3,
+              class_name: "PresentationMediaUpload",
+              filename: "video.mp4",
+              media_upload_type: { id: 7 }
+            }
+          ]
+        }
+      }
+    });
+
+    expect(findMaterial(next, 24923).filename).toBe("deck-v2.pdf");
+    expect(findMaterial(next, 2).filename).toBeUndefined();
+    expect(findMaterial(next, 3).filename).toBe("video.mp4");
+  });
+
+  it("derives the filename of a slide added or updated from the material page", () => {
+    const state = { entity: { id: 8372, materials: [] }, errors: {} };
+
+    const added = summitEventReducer(state, {
+      type: EVENT_MATERIAL_ADDED,
+      payload: { response: slideWithFile }
+    });
+    expect(findMaterial(added, 24923).filename).toBe("deck-v2.pdf");
+
+    const updated = summitEventReducer(added, {
+      type: EVENT_MATERIAL_UPDATED,
+      payload: {
+        response: {
+          ...slideWithFile,
+          link: "https://cdn.example.com/summits/13/slides/deck-v3.pdf"
+        }
+      }
+    });
+    expect(updated.entity.materials).toHaveLength(1);
+    expect(findMaterial(updated, 24923).filename).toBe("deck-v3.pdf");
   });
 });
